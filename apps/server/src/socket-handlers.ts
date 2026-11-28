@@ -88,11 +88,14 @@ function peekStatus(room: Room | undefined): PeekStatus {
 export function registerHandlers(socket: AppSocket, ctx: HandlerContext): void {
   const { registry, clock, ids, logger } = ctx;
 
-  /** Each socket belongs to at most one room: joining another one leaves the previous. */
-  function attach(room: Room, participantId: string): void {
+  /**
+   * Each socket belongs to at most one room: joining another one leaves the previous. A
+   * read-only visitor has no participant id, but is attached to hear about the room expiring.
+   */
+  function attach(room: Room, participantId: string | undefined): void {
     detach();
     socket.data.roomId = room.id;
-    socket.data.participantId = participantId;
+    if (participantId !== undefined) socket.data.participantId = participantId;
     registry.addSocket(room.id, socket);
     void socket.join(`room:${room.id}`);
   }
@@ -112,6 +115,16 @@ export function registerHandlers(socket: AppSocket, ctx: HandlerContext): void {
       registry.update(result.room);
       broadcast(registry, roomId, result.events);
     }
+  }
+
+  /**
+   * R6: in an ended session, only visitors' access counts as activity, so the summary stays
+   * available while people keep opening it. Nothing visible changes, so the version stays.
+   */
+  function touch(room: Room): Room {
+    const touched: Room = { ...room, lastActivityAt: clock.now() };
+    registry.update(touched);
+    return touched;
   }
 
   /** Stores an accepted change and sends it to the room. */
@@ -196,7 +209,9 @@ export function registerHandlers(socket: AppSocket, ctx: HandlerContext): void {
         fail(ack, "INVALID_PAYLOAD");
         return;
       }
-      ack({ ok: true, status: peekStatus(registry.get(payload["roomId"])) });
+      const room = registry.get(payload["roomId"]);
+      if (room?.session === "ended") touch(room);
+      ack({ ok: true, status: peekStatus(room) });
     }),
   );
 
@@ -221,6 +236,14 @@ export function registerHandlers(socket: AppSocket, ctx: HandlerContext): void {
       const room = registry.get(roomId);
       if (room === undefined) {
         fail(ack, "ROOM_NOT_FOUND");
+        return;
+      }
+
+      // FR-028a: an ended session is read-only for everyone; nobody joins, no token is given.
+      if (room.session === "ended") {
+        const touched = touch(room);
+        attach(touched, undefined);
+        ack({ ok: true, view: toRoomView(touched, null) });
         return;
       }
 
@@ -323,7 +346,7 @@ export function registerHandlers(socket: AppSocket, ctx: HandlerContext): void {
   );
 
   /** Commands whose payload is empty: only the object shape is checked. */
-  for (const type of ["round:reset", "story:skip"] as const) {
+  for (const type of ["round:reset", "story:skip", "session:end"] as const) {
     socket.on(
       type,
       withAck((payload, ack) => {

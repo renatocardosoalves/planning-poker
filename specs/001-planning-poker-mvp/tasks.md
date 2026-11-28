@@ -253,8 +253,8 @@ Identificadores, comentários técnicos e mensagens de commit ficam em inglês. 
 
 ### Testes e implementação do servidor da US4
 
-- [ ] T100 [US4] Escrever o teste de integração do encerramento, que deve falhar: o facilitador encerra, e todos recebem `room:state` com `session: "ended"` e o resumo, seguido de `sessionEnded`; um cliente novo que chama `room:peek` recebe `ended`, e `room:join` sem nome recebe `ok` com `view` somente leitura (`me: null`) e **sem** `token`, sem criar participante; qualquer comando de escrita e `story:get` → `SESSION_ENDED`; acessos de visitante (`room:peek` e `room:join` somente leitura) atualizam `lastActivityAt` (R6), em `apps/server/test/session-end.test.ts`
-- [ ] T101 [US4] Implementar o handler `session:end` e o ramo de sessão encerrada de `room:peek` e `room:join` até T100 passar, em `apps/server/src/socket-handlers.ts` (depende de T099, T100)
+- [X] T100 [US4] Escrever o teste de integração do encerramento, que deve falhar: o facilitador encerra, e todos recebem `room:state` com `session: "ended"` e o resumo, seguido de `sessionEnded`; um cliente novo que chama `room:peek` recebe `ended`, e `room:join` sem nome recebe `ok` com `view` somente leitura (`me: null`) e **sem** `token`, sem criar participante; qualquer comando de escrita e `story:get` → `SESSION_ENDED`; acessos de visitante (`room:peek` e `room:join` somente leitura) atualizam `lastActivityAt` (R6), em `apps/server/test/session-end.test.ts`
+- [X] T101 [US4] Implementar o handler `session:end` e o ramo de sessão encerrada de `room:peek` e `room:join` até T100 passar, em `apps/server/src/socket-handlers.ts` (depende de T099, T100)
 
 ### Implementação web da US4
 
