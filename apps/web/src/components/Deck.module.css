@@ -1,0 +1,86 @@
+.deck {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.fieldset {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+@media (min-width: 480px) {
+  .cards {
+    grid-template-columns: repeat(auto-fill, minmax(4rem, 1fr));
+  }
+}
+
+.card {
+  position: relative;
+}
+
+/* The native radio stays focusable and operable; only its look is replaced by the label. */
+.input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 4.5rem;
+  min-width: var(--touch-target);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  font-size: 1.375rem;
+  font-weight: 600;
+  pointer-events: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.input:hover + .face {
+  border-color: var(--color-primary);
+}
+
+.input:checked + .face {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.input:focus-visible + .face {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.input:disabled + .face {
+  opacity: 0.6;
+}

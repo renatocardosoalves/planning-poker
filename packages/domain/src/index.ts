@@ -3,3 +3,5 @@ export * from "./cards.js";
 export * from "./validation.js";
 export * from "./room.js";
 export * from "./commands.js";
+export * from "./presence.js";
+export * from "./view.js";

@@ -2,7 +2,7 @@
 
 > **Revisão (2026-11-28)**: as mudanças posteriores à aprovação foram revisadas e reaprovadas pelo time: na spec, o FR-009 (editar pendentes ou a atual, remover só pendentes) e as Premissas (inatividade de 12 h); no plano, a dependência de desenvolvimento `eslint-plugin-react`.
 >
-> **Revisão pendente (2026-11-28)**: a tipografia com a Montserrat hospedada localmente ([research R20](./research.md#r20-tipografia-montserrat-hospedada-localmente)) foi adotada durante a Fase 2 e entra no plano agora. Ela é aprovada pela revisão do PR que traz esta mudança.
+> **Revisão (2026-11-28)**: a tipografia com a Montserrat hospedada localmente ([research R20](./research.md#r20-tipografia-montserrat-hospedada-localmente)), adotada durante a Fase 2, foi revisada e aprovada no PR #2.
 
 **Branch**: `001-planning-poker-mvp` | **Data**: 2026-11-28 | **Spec**: [spec.md](./spec.md)
 

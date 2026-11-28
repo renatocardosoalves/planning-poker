@@ -1,11 +1,11 @@
-/** Limits and timings (research R6 and R15). */
+/**
+ * Limits and timings of the server (research R6 and R15). The room-level limits (30 people,
+ * 50 stories) are business rules and live in the domain (MAX_PARTICIPANTS, MAX_STORIES).
+ */
 export interface Config {
   readonly port: number;
-  /** FR-007. */
-  readonly maxParticipants: number;
   /** Keeps the worst-case memory below 256 MB (R15). */
   readonly maxRooms: number;
-  readonly maxStories: number;
   readonly roomCreatePerMinutePerIp: number;
   /** Token bucket per socket: sustained rate and burst. */
   readonly socketEventsPerSecond: number;
@@ -20,9 +20,7 @@ export interface Config {
 
 export const DEFAULT_CONFIG: Config = {
   port: 3000,
-  maxParticipants: 30,
   maxRooms: 500,
-  maxStories: 50,
   roomCreatePerMinutePerIp: 10,
   socketEventsPerSecond: 20,
   socketEventBurst: 40,
