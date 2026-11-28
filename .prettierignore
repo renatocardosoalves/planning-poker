@@ -1,0 +1,10 @@
+dist/
+playwright-report/
+test-results/
+coverage/
+package-lock.json
+# Spec Kit and agent tooling are managed outside this project's formatter.
+specs/
+.specify/
+.claude/
+skills-lock.json

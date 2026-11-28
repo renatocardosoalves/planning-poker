@@ -26,7 +26,7 @@ npm ci
 | `npm start` | Servidor de produção, que serve `apps/web/dist` e o Socket.IO na porta `PORT` (padrão 3000). |
 | `npm run lint` / `npm run format:check` / `npm run typecheck` | Qualidade (Princípio VII). |
 | `npm test` | Vitest de `packages/domain` e `apps/server`. |
-| `npm run test:e2e` | Playwright, que sobe o build de produção automaticamente via `webServer`. Se o `setOffline` não derrubar o socket (ver V5), o `webServer` passa a usar `npm run build:e2e` (`vite build --mode e2e`). |
+| `npm run test:e2e` | Playwright, que sobe o build de produção automaticamente via `webServer`, na porta 3000 ou na indicada em `E2E_PORT` (útil quando a 3000 está ocupada na máquina local). Se o `setOffline` não derrubar o socket (ver V5), o `webServer` passa a usar `npm run build:e2e` (`vite build --mode e2e`). |
 
 ## Rodar em desenvolvimento
 
