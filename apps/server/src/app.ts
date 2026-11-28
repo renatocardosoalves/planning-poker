@@ -10,8 +10,9 @@ import type { Clock, Scheduler } from "./clock.js";
 import type { Config } from "./config.js";
 import type { IdGenerator } from "./ids.js";
 import type { Logger } from "./logger.js";
-import { createTokenBucket } from "./rate-limit.js";
+import { createCreationLimiter, createTokenBucket } from "./rate-limit.js";
 import { createRoomRegistry, type RoomRegistry } from "./room-registry.js";
+import { registerHandlers } from "./socket-handlers.js";
 import { createStaticHandler } from "./static.js";
 
 export type AppServer = Server<ClientToServerEvents, ServerToClientEvents, never, SocketData>;
@@ -49,7 +50,7 @@ function rejectEvent(ack: unknown, error: ErrorCode): void {
 }
 
 export function createApp(deps: AppDependencies): App {
-  const { clock, config, ids } = deps;
+  const { clock, config, ids, logger } = deps;
   const httpServer = createServer(
     createStaticHandler({ distDir: deps.staticDir, instanceId: ids.uuid() }),
   );
@@ -60,6 +61,10 @@ export function createApp(deps: AppDependencies): App {
     pingTimeout: PING_TIMEOUT_MS,
   });
   const registry = createRoomRegistry<AppSocket>({ maxRooms: config.maxRooms });
+  const creationLimiter = createCreationLimiter({
+    perMinute: config.roomCreatePerMinutePerIp,
+    clock,
+  });
 
   io.on("connection", (socket) => {
     const bucket = createTokenBucket({
@@ -81,7 +86,8 @@ export function createApp(deps: AppDependencies): App {
       }
       next();
     });
-    // Event handlers and the room:state broadcast arrive with the user stories (T050–T054).
+
+    registerHandlers(socket, { registry, clock, ids, logger, creationLimiter });
   });
 
   return {
