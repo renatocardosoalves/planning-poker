@@ -1,6 +1,12 @@
 import { applyCommand, type Command } from "../../src/commands.js";
 import type { ParticipantId } from "../../src/protocol.js";
-import { createRoom, type DomainResult, type Participant, type Room } from "../../src/room.js";
+import {
+  createRoom,
+  type DomainError,
+  type DomainResult,
+  type Participant,
+  type Room,
+} from "../../src/room.js";
 
 export const NOW = 1_700_000_000_000;
 export const ANA = "participant-ana";
@@ -34,9 +40,11 @@ export function roomWithAnaAndBeto(): Room {
 }
 
 /** Narrows a result to its accepted branch, failing the test otherwise. */
-export function expectAccepted(result: DomainResult): Extract<DomainResult, { ok: true }> {
+export function expectAccepted<R extends DomainResult | DomainError>(
+  result: R,
+): Extract<R, { ok: true }> {
   if (!result.ok) throw new Error(`expected the command to be accepted, got ${result.error}`);
-  return result;
+  return result as Extract<R, { ok: true }>;
 }
 
 /** Applies a command that must be accepted and returns the new room. */
