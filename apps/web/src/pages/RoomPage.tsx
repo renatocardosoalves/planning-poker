@@ -20,6 +20,7 @@ import { RoundResult } from "../components/RoundResult.js";
 import { StoryForm } from "../components/StoryForm.js";
 import { StoryPanel } from "../components/StoryPanel.js";
 import { StoryQueue } from "../components/StoryQueue.js";
+import { Summary } from "../components/Summary.js";
 import { announcements, errorMessages, texts } from "../i18n/pt-BR.js";
 import { clearToken, getToken, saveToken } from "../realtime/identity.js";
 import { createRoomStore, useRoomStore, type RoomStore } from "../realtime/room-store.js";
@@ -79,7 +80,8 @@ async function enterRoom(roomId: string, store: RoomStore): Promise<Phase> {
     case "full":
       return { name: "full" };
     case "ended":
-      return { name: "ended" };
+      // FR-028a: anyone with the link reads the summary, without giving a name.
+      return joinRoom(roomId, store, {});
     case "open":
       return { name: "askName", error: null };
   }
@@ -121,6 +123,9 @@ function announce(store: RoomStore, event: RoomEvent, started: { id: StoryId | n
     case "storySkipped":
       started.id = next?.id ?? null;
       store.announce(withNext(announcements.storySkipped()));
+      return;
+    case "sessionEnded":
+      store.announce(announcements.sessionEnded());
       return;
     case "storyStarted":
       if (started.id === event.storyId) {
@@ -317,6 +322,8 @@ function Room({ store }: { readonly store: RoomStore }) {
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   /** The round whose final-estimate dialog is open, so a new round never reopens it. */
   const [finalizing, setFinalizing] = useState<string | null>(null);
+  const [showSummary, setShowSummary] = useState(false);
+  const summaryId = useId();
   if (view === null) return null;
 
   const me = view.me;
@@ -391,18 +398,40 @@ function Room({ store }: { readonly store: RoomStore }) {
     return error;
   }
 
+  function endSession(): void {
+    void send(store, request("session:end", {}));
+  }
+
+  const header = (
+    <header className={styles.header}>
+      <h1>{texts.room.title}</h1>
+      <div className={styles.share}>
+        <button type="button" className="button" onClick={() => void copyLink()}>
+          {texts.room.copyLink}
+        </button>
+        {copy === "copied" && <span className="hint">{texts.room.linkCopied}</span>}
+        {copy === "failed" && <span className="error-text">{texts.room.copyFailed}</span>}
+      </div>
+    </header>
+  );
+
+  // FR-028a: an ended session is read-only; only the summary is left to see.
+  if (view.session === "ended") {
+    return (
+      <>
+        {header}
+        <div className={styles.ended}>
+          <h2>{texts.room.endedHeading}</h2>
+          <p>{texts.room.endedIntro}</p>
+          <Summary summary={view.summary} onCopied={store.announce} />
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
-      <header className={styles.header}>
-        <h1>{texts.room.title}</h1>
-        <div className={styles.share}>
-          <button type="button" className="button" onClick={() => void copyLink()}>
-            {texts.room.copyLink}
-          </button>
-          {copy === "copied" && <span className="hint">{texts.room.linkCopied}</span>}
-          {copy === "failed" && <span className="error-text">{texts.room.copyFailed}</span>}
-        </div>
-      </header>
+      {header}
       <div className={styles.layout}>
         <div className={styles.main}>
           {view.currentStory === null ? (
@@ -425,7 +454,7 @@ function Room({ store }: { readonly store: RoomStore }) {
               onRetract={retract}
             />
           )}
-          {isFacilitator && round !== null && (
+          {isFacilitator && (
             <FacilitatorControls
               round={round}
               onReveal={reveal}
@@ -434,6 +463,7 @@ function Room({ store }: { readonly store: RoomStore }) {
                 setFinalizing(roundKey);
               }}
               onSkip={skip}
+              onEndSession={endSession}
             />
           )}
           {isFacilitator &&
@@ -451,6 +481,22 @@ function Room({ store }: { readonly store: RoomStore }) {
               />
             )}
           {isFacilitator && <StoryForm onSubmit={addStory} />}
+          <div className={styles.summaryToggle}>
+            <button
+              type="button"
+              className="button"
+              aria-expanded={showSummary}
+              aria-controls={summaryId}
+              onClick={() => {
+                setShowSummary((shown) => !shown);
+              }}
+            >
+              {showSummary ? texts.room.hideSummary : texts.room.showSummary}
+            </button>
+            <div id={summaryId}>
+              {showSummary && <Summary summary={view.summary} onCopied={store.announce} />}
+            </div>
+          </div>
           <StoryQueue
             stories={view.stories}
             isFacilitator={isFacilitator}

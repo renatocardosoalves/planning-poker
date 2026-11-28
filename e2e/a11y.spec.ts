@@ -173,3 +173,39 @@ test.describe("User Story 3 screens", () => {
     await room.close();
   });
 });
+
+test.describe("User Story 4 screens", () => {
+  test("partial summary, end confirmation and the ended room seen by a visitor", async ({
+    browser,
+  }) => {
+    const room = await roomWithStory(browser, ["Ana", "Beto"], "Login");
+    const [ana] = room.people;
+    if (ana === undefined) throw new Error("missing Ana");
+    await addStories(room, ["Cadastro"]);
+    await voteAll(room, [5, 8]);
+    await reveal(room);
+    const finalize = await openFinalizeDialog(room);
+    await finalize.getByRole("button", { name: texts.finalize.submit }).click();
+    await ana.page.getByRole("button", { name: texts.facilitator.skip }).click();
+
+    await ana.page.getByRole("button", { name: texts.room.showSummary }).click();
+    await expect(ana.page.getByRole("region", { name: texts.summary.heading })).toBeVisible();
+    await expectNoA11yViolations(ana.page, "partial summary");
+
+    await ana.page.getByRole("button", { name: texts.facilitator.endSession }).click();
+    const dialog = ana.page.getByRole("dialog", { name: texts.facilitator.endHeading });
+    await expect(dialog).toBeVisible();
+    await expectNoA11yViolations(ana.page, "end-session confirmation");
+    await dialog.getByRole("button", { name: texts.facilitator.endConfirm }).click();
+    await expect(ana.page.getByRole("heading", { name: texts.room.endedHeading })).toBeVisible();
+
+    const visitor = await createParticipant(browser, "Caio");
+    await visitor.page.goto(room.roomUrl);
+    await expect(
+      visitor.page.getByRole("heading", { name: texts.room.endedHeading }),
+    ).toBeVisible();
+    await expectNoA11yViolations(visitor.page, "ended room as a visitor");
+
+    await Promise.all([room.close(), visitor.close()]);
+  });
+});

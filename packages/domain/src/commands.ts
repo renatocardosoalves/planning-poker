@@ -92,9 +92,9 @@ export function applyCommand(
       return finalizeStory(room, command.estimate, now);
     case "story:skip":
       return skipStory(room, now);
-    default:
-      // The remaining commands' rules arrive with their user stories (tasks.md), test first.
-      throw new Error(`Command "${command.type}" is not implemented yet`);
+    case "session:end":
+      // FR-028: irreversible; the guard above refuses every later write (FR-028a).
+      return accepted({ ...room, session: "ended" }, now, [{ type: "sessionEnded" }]);
   }
 }
 

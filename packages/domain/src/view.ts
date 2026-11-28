@@ -13,6 +13,7 @@ import type {
   StoryView,
 } from "./protocol.js";
 import type { Room, Round } from "./room.js";
+import { buildSummary } from "./summary.js";
 
 function participantViews(room: Room): ParticipantView[] {
   const votes = room.round?.status === "voting" ? room.round.votes : undefined;
@@ -76,7 +77,6 @@ export function toRoomView(room: Room, viewerId: ParticipantId | null): RoomView
     stories: storyViews(room),
     currentStory: currentStoryView(room),
     round: roundView(room.round),
-    // The summary arrives with User Story 4 (T098).
-    summary: { items: [], total: 0 },
+    summary: buildSummary(room),
   };
 }
