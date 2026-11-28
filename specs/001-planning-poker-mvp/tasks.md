@@ -243,13 +243,13 @@ Identificadores, comentários técnicos e mensagens de commit ficam em inglês. 
 
 ### Testes de domínio da US4 (escrever primeiro; devem FALHAR) ⚠️
 
-- [ ] T096 [P] [US4] Escrever os testes do resumo, que devem falhar: `buildSummary(room)` traz só histórias com `status ∈ {estimated, skipped}`, em ordem de cadastro, com `finalEstimate` ou `null` ("sem estimativa"), e `total` igual à soma de `finalEstimate` das estimadas (5 + 5 → 10; sala sem estimadas → 0); `formatSummaryText(summary)` gera texto simples com uma linha por história no formato `{título}: {estimativa}` ou `{título}: sem estimativa` e uma linha final `Total: {total}`; `toRoomView` passa a trazer o `summary` real, em `packages/domain/test/summary.test.ts`
-- [ ] T097 [P] [US4] Escrever os testes de encerramento, que devem falhar: `session:end` por não facilitador → `NOT_FACILITATOR`; aceito, `session` vira `"ended"`, emite `sessionEnded` e devolve `version + 1` e `lastActivityAt = now`; depois disso, **todos** os comandos de escrita (`story:*`, `vote:*`, `round:*`, `session:end`) e `getStoryDetails` → `SESSION_ENDED` (FR-028a); o `join` com sessão encerrada já é coberto pelo T041; `toRoomView(room, null)` devolve `me: null` com o resumo, em `packages/domain/test/session.test.ts`
+- [X] T096 [P] [US4] Escrever os testes do resumo, que devem falhar: `buildSummary(room)` traz só histórias com `status ∈ {estimated, skipped}`, em ordem de cadastro, com `finalEstimate` ou `null` ("sem estimativa"), e `total` igual à soma de `finalEstimate` das estimadas (5 + 5 → 10; sala sem estimadas → 0); `formatSummaryText(summary)` gera texto simples com uma linha por história no formato `{título}: {estimativa}` ou `{título}: sem estimativa` e uma linha final `Total: {total}`; `toRoomView` passa a trazer o `summary` real, em `packages/domain/test/summary.test.ts`
+- [X] T097 [P] [US4] Escrever os testes de encerramento, que devem falhar: `session:end` por não facilitador → `NOT_FACILITATOR`; aceito, `session` vira `"ended"`, emite `sessionEnded` e devolve `version + 1` e `lastActivityAt = now`; depois disso, **todos** os comandos de escrita (`story:*`, `vote:*`, `round:*`, `session:end`) e `getStoryDetails` → `SESSION_ENDED` (FR-028a); o `join` com sessão encerrada já é coberto pelo T041; `toRoomView(room, null)` devolve `me: null` com o resumo, em `packages/domain/test/session.test.ts`
 
 ### Implementação de domínio da US4
 
-- [ ] T098 [US4] Implementar `buildSummary` e `formatSummaryText` e usar `buildSummary` em `toRoomView`, até T096 passar, em `packages/domain/src/summary.ts` e `packages/domain/src/view.ts` (depende de T096)
-- [ ] T099 [US4] Implementar o ramo `session:end` de `applyCommand` até T097 passar e exportar `buildSummary` e `formatSummaryText` em `packages/domain/src/index.ts`, em `packages/domain/src/commands.ts` (depende de T097, T098)
+- [X] T098 [US4] Implementar `buildSummary` e `formatSummaryText` e usar `buildSummary` em `toRoomView`, até T096 passar, em `packages/domain/src/summary.ts` e `packages/domain/src/view.ts` (depende de T096)
+- [X] T099 [US4] Implementar o ramo `session:end` de `applyCommand` até T097 passar e exportar `buildSummary` e `formatSummaryText` em `packages/domain/src/index.ts`, em `packages/domain/src/commands.ts` (depende de T097, T098)
 
 ### Testes e implementação do servidor da US4
 
