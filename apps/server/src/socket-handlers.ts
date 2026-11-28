@@ -308,6 +308,18 @@ export function registerHandlers(socket: AppSocket, ctx: HandlerContext): void {
     }),
   );
 
+  // FR-014, FR-015, FR-017: the facilitator reveals; everyone gets the same result.
+  socket.on(
+    "round:reveal",
+    withAck((payload, ack) => {
+      if (!isPayload(payload)) {
+        fail(ack, "INVALID_PAYLOAD");
+        return;
+      }
+      runCommand({ type: "round:reveal" }, ack);
+    }),
+  );
+
   // The last socket of a person closing marks them as disconnected (FR-032).
   socket.on("disconnect", detach);
 }

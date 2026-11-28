@@ -174,3 +174,42 @@ describe("toRoomView: shape and filtering", () => {
     ).toBe(true);
   });
 });
+
+describe("toRoomView after the reveal (FR-017, FR-021)", () => {
+  const revealed = apply(withVotes({ [ANA]: 3, [BETO]: 5, [CAIO]: "?" }), ANA, {
+    type: "round:reveal",
+  });
+
+  it("shows every vote and the server-side result", () => {
+    expect(toRoomView(revealed, BETO).round).toEqual({
+      status: "revealed",
+      number: 1,
+      votes: [
+        { participantId: ANA, displayName: "Ana", card: 3 },
+        { participantId: BETO, displayName: "Beto", card: 5 },
+        { participantId: CAIO, displayName: "Caio", card: "?" },
+      ],
+      result: {
+        average: 4,
+        distribution: [
+          { card: 3, count: 1 },
+          { card: 5, count: 1 },
+          { card: "?", count: 1 },
+        ],
+        consensus: null,
+        suggestedEstimate: 5,
+      },
+    });
+  });
+
+  it("gives every viewer, read-only visitors included, the same round", () => {
+    const rounds = [...PEOPLE, null].map((viewer) => toRoomView(revealed, viewer).round);
+    for (const round of rounds) expect(round).toEqual(rounds[0]);
+  });
+
+  it("drops hasVoted and me.vote, which only make sense while voting", () => {
+    const view = toRoomView(revealed, ANA);
+    expect(view.participants.every((p) => !p.hasVoted)).toBe(true);
+    expect(view.me?.vote).toBeNull();
+  });
+});

@@ -13,6 +13,7 @@ import { io, type Socket } from "socket.io-client";
 import { cardLabel, texts } from "../apps/web/src/i18n/pt-BR";
 import { expectNoA11yViolations } from "./support/axe";
 import { createParticipant, createRoomAs } from "./support/fixtures";
+import { reveal, roomWithStory, voteAll, waitForRevealAnimation } from "./support/rooms";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -104,4 +105,23 @@ test.describe("User Story 1 screens", () => {
     for (const client of clients) client.close();
     await Promise.all([ana.close(), visitor.close()]);
   });
+});
+
+test.describe("User Story 2 screens", () => {
+  for (const [label, cards] of [
+    ["revealed without consensus", [3, 5]],
+    ["revealed with consensus", [5, 5]],
+  ] as const) {
+    test(label, async ({ browser }) => {
+      const room = await roomWithStory(browser, ["Ana", "Beto"]);
+      await voteAll(room, cards);
+      await reveal(room);
+
+      for (const person of room.people) {
+        await waitForRevealAnimation(person.page);
+        await expectNoA11yViolations(person.page, `${label} (${person.name})`);
+      }
+      await room.close();
+    });
+  }
 });

@@ -7,10 +7,12 @@ import type {
   StoryId,
   StoryInput,
 } from "./protocol.js";
+import { computeRoundResult } from "./round-result.js";
 import {
   domainError,
   MAX_STORIES,
   type DomainResult,
+  type RevealedVote,
   type Round,
   type Room,
   type Story,
@@ -78,6 +80,8 @@ export function applyCommand(
       return castVote(room, actorId, command.card, now);
     case "vote:retract":
       return retractVote(room, actorId, now);
+    case "round:reveal":
+      return reveal(room, now);
     default:
       // The remaining commands' rules arrive with their user stories (tasks.md), test first.
       throw new Error(`Command "${command.type}" is not implemented yet`);
@@ -128,6 +132,7 @@ function castVote(room: Room, actorId: ParticipantId, card: Card, now: number): 
   if (!isInList(room, actorId)) return domainError("NOT_JOINED");
   const { round } = room;
   if (round === null) return domainError("NO_CURRENT_STORY");
+  if (round.status === "revealed") return domainError("ROUND_REVEALED");
   if (!isCard(card)) return domainError("INVALID_CARD");
 
   const votes = new Map(round.votes).set(actorId, card);
@@ -139,8 +144,40 @@ function retractVote(room: Room, actorId: ParticipantId, now: number): DomainRes
   if (!isInList(room, actorId)) return domainError("NOT_JOINED");
   const { round } = room;
   if (round === null) return domainError("NO_CURRENT_STORY");
+  if (round.status === "revealed") return domainError("ROUND_REVEALED");
 
   const votes = new Map(round.votes);
   votes.delete(actorId);
   return accepted({ ...room, round: { ...round, votes } }, now);
+}
+
+/**
+ * FR-015, FR-017: the facilitator reveals a round with at least one vote. The state registered
+ * at this moment is the result for everyone (edge case "Ações simultâneas"); names are copied
+ * so the result stays readable if someone leaves. The event carries the consensus, not votes.
+ */
+function reveal(room: Room, now: number): DomainResult {
+  const { round } = room;
+  if (round === null) return domainError("NO_CURRENT_STORY");
+  if (round.status === "revealed") return domainError("ROUND_REVEALED");
+  if (round.votes.size === 0) return domainError("NO_VOTES");
+
+  const votes: RevealedVote[] = [...room.participants]
+    .sort((a, b) => a.joinSeq - b.joinSeq)
+    .flatMap((participant) => {
+      const card = round.votes.get(participant.id);
+      return card === undefined
+        ? []
+        : [{ participantId: participant.id, displayName: participant.displayName, card }];
+    });
+  const result = computeRoundResult(votes.map((vote) => vote.card));
+
+  return accepted(
+    {
+      ...room,
+      round: { ...round, status: "revealed", revealed: { votes, result, revealedAt: now } },
+    },
+    now,
+    [{ type: "votesRevealed", roundNumber: round.number, consensus: result.consensus }],
+  );
 }
