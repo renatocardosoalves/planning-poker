@@ -378,6 +378,22 @@ function Room({ store }: { readonly store: RoomStore }) {
   const [finalizing, setFinalizing] = useState<string | null>(null);
   const [showSummary, setShowSummary] = useState(false);
   const summaryId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const endedRef = useRef<HTMLHeadingElement>(null);
+  const session = view?.session ?? null;
+  const sessionOnEntry = useRef(session);
+
+  // FR-035: entering the room moves the focus to its title, so keyboard and screen-reader
+  // users start from the top of the new screen instead of a button that no longer exists.
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, []);
+
+  // Ending the session replaces the whole room with the summary; the focus follows it.
+  useEffect(() => {
+    if (session === "ended" && sessionOnEntry.current !== "ended") endedRef.current?.focus();
+  }, [session]);
+
   if (view === null) return null;
 
   const me = view.me;
@@ -458,7 +474,9 @@ function Room({ store }: { readonly store: RoomStore }) {
 
   const header = (
     <header className={styles.header}>
-      <h1>{texts.room.title}</h1>
+      <h1 ref={titleRef} tabIndex={-1}>
+        {texts.room.title}
+      </h1>
       <ConnectionIndicator store={store} />
       <div className={styles.share}>
         <button type="button" className="button" onClick={() => void copyLink()}>
@@ -476,7 +494,9 @@ function Room({ store }: { readonly store: RoomStore }) {
       <>
         {header}
         <div className={styles.ended}>
-          <h2>{texts.room.endedHeading}</h2>
+          <h2 ref={endedRef} tabIndex={-1}>
+            {texts.room.endedHeading}
+          </h2>
           <p>{texts.room.endedIntro}</p>
           <Summary summary={view.summary} onCopied={store.announce} />
         </div>
