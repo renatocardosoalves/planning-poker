@@ -1,5 +1,7 @@
 # Plano de Implementação: Planning Poker em Tempo Real (MVP)
 
+> **Revisão (2026-11-28)**: as mudanças posteriores à aprovação foram revisadas e reaprovadas pelo time: na spec, o FR-009 (editar pendentes ou a atual, remover só pendentes) e as Premissas (inatividade de 12 h); no plano, a dependência de desenvolvimento `eslint-plugin-react`.
+
 **Branch**: `001-planning-poker-mvp` | **Data**: 2026-11-28 | **Spec**: [spec.md](./spec.md)
 
 **Entrada**: especificação da funcionalidade em `specs/001-planning-poker-mvp/spec.md`, já esclarecida na sessão de 2026-11-28.
@@ -113,9 +115,9 @@ specs/001-planning-poker-mvp/
 package.json                 # workspaces: packages/*, apps/*; scripts da raiz
 tsconfig.base.json           # opções estritas compartilhadas
 tsconfig.json                # project references (domain, server)
-eslint.config.js             # flat config (typescript-eslint, react-hooks, jsx-a11y, prettier)
+eslint.config.js             # flat config (typescript-eslint, react, react-hooks, jsx-a11y, prettier); react/jsx-no-literals em apps/web
 .prettierrc.json
-playwright.config.ts         # projetos chromium e mobile-360; webServer = npm start
+playwright.config.ts         # projetos chromium e mobile-360; webServer = npm start (env ROOM_CREATE_PER_MINUTE_PER_IP alto)
 .github/workflows/ci.yml     # format:check → lint → typecheck → test → build → e2e
 
 packages/domain/             # regras puras, sem dependências de runtime
@@ -127,19 +129,22 @@ packages/domain/             # regras puras, sem dependências de runtime
 │   ├── validation.ts        # nome, história, link http(s)
 │   ├── round-result.ts      # computeRoundResult (média, distribuição, consenso, sugestão)
 │   ├── room.ts              # tipos Room/Participant/Story/Round, createRoom
-│   ├── commands.ts          # applyCommand(room, actor, command, now)
+│   ├── commands.ts          # applyCommand(room, actorId, command, now), guardas e commit(room, now)
 │   ├── presence.ts          # join/connect/disconnect, reentrada (FR-030, FR-031)
-│   ├── sweep.ts             # tolerância, transferência de facilitador, expiração
+│   ├── stories.ts           # getStoryDetails (consulta pura para story:get)
+│   ├── sweep.ts             # sweep(room, now, { graceMs, idleTtlMs }): tolerância, transferência, expiração
 │   ├── view.ts              # toRoomView (filtragem por destinatário)
 │   └── summary.ts           # resumo e formatSummaryText
-└── test/                    # um arquivo de teste por módulo (TDD)
+└── test/                    # um ou mais arquivos de teste por módulo ou regra (TDD): cards, validation, room,
+                             # commands (guardas), presence, stories, votes, view, round-result, reveal,
+                             # round-reset, summary, session, sweep
 
 apps/server/
 ├── package.json
 ├── src/
 │   ├── main.ts              # lê env, monta dependências reais, inicia
 │   ├── app.ts               # createApp({ clock, scheduler, ids, logger, config }) → http + io
-│   ├── config.ts            # limites e tempos (R15)
+│   ├── config.ts            # limites e tempos (R15); env PORT, DISCONNECT_GRACE_MS, ROOM_IDLE_TTL_MS, ROOM_CREATE_PER_MINUTE_PER_IP
 │   ├── clock.ts             # Clock, Scheduler, SystemClock
 │   ├── ids.ts               # IdGenerator (randomBytes, randomUUID)
 │   ├── room-registry.ts     # Map<RoomId, Room>, índice de sockets, varredor
@@ -149,15 +154,20 @@ apps/server/
 │   ├── static.ts            # sirv + cabeçalhos de segurança + /healthz
 │   └── logger.ts            # JSON sem dados pessoais
 └── test/
-    ├── support/             # ManualClock, helpers de cliente socket.io
+    ├── support/             # ManualClock, helpers de cliente socket.io, seedWorstCaseRoom
     ├── create-join.test.ts
     ├── vote-secrecy.test.ts
     ├── reveal-flow.test.ts
+    ├── round-flow.test.ts
+    ├── session-end.test.ts
+    ├── worst-case-snapshot.test.ts
+    ├── rate-limit.test.ts
+    ├── http.test.ts
     ├── reconnect.test.ts
     ├── facilitator-transfer.test.ts
     ├── expiration.test.ts
     ├── logging.test.ts
-    └── latency.test.ts      # 30 clientes, p95 < 300 ms; inclui pior caso (30 participantes, 50 histórias com descrição de 2.000 caracteres)
+    └── latency.test.ts      # 30 clientes, p95 < 300 ms por ação (votar, entrar, avançar, revelar/reiniciar); inclui pior caso (30 participantes, 50 histórias com descrição de 2.000 caracteres)
 
 apps/web/
 ├── package.json
@@ -205,6 +215,7 @@ e2e/
 | Hospedagem com várias instâncias por engano | Estado dividido; votos e presença inconsistentes | Documentar "1 instância" no deploy. O `/healthz` expõe `instanceId` para diagnóstico. |
 | Latência E2E na CI acima da meta por máquina lenta | Teste instável (*flaky*) | Medir o p95 com 50 amostras e aquecimento de 5 iterações descartadas. Publicar os números no relatório. Investigar antes de relaxar a meta, e nunca relaxá-la sem emenda. |
 | Proxy ou rede corporativa bloqueia WebSocket | Conexão lenta ou instável | O fallback de long-polling do Socket.IO fica ativo por padrão. |
+| `pingTimeout` de 5 s pode gerar falsas quedas em redes móveis lentas | Indicador pisca "Reconectando…" | Aceito no MVP, porque a reconexão restaura nome, papel e voto. Revisitar se aparecerem falsas quedas nos testes com celular (T135). |
 
 ## Acompanhamento de Complexidade
 
@@ -243,6 +254,7 @@ e2e/
 | `@playwright/test` | E2E com múltiplos contextos, `setOffline`, emulação mobile e `reducedMotion` (Princípios II, III e IV) | Cypress: não tem múltiplos contextos de navegador num mesmo teste, que é essencial aqui. |
 | `@axe-core/playwright` | Verificação automatizada de WCAG 2.2 AA exigida pelo Princípio IV | Auditoria manual: não é automatizável na CI. |
 | `eslint`, `@eslint/js`, `typescript-eslint` | Lint automático e regras estritas de TS (Princípio VII) | Só `tsc`: não pega padrões perigosos (promises soltas, `any` implícito em APIs). |
+| `eslint-plugin-react` | Regra `react/jsx-no-literals` em `apps/web`, que garante que os textos da interface venham de `i18n/pt-BR.ts` (FR-041, Princípio VII) | Revisão manual: não pega texto solto em JSX de forma confiável; regra própria com `no-restricted-syntax`: seletores frágeis para todos os casos de texto em JSX. |
 | `eslint-plugin-react-hooks` | Evita bugs de dependências de hooks, inclusive no `useGSAP` | Revisão manual: pouco confiável. |
 | `eslint-plugin-jsx-a11y` | Pega erros de acessibilidade estáticos antes do E2E (Princípio IV) | Só o axe: detecta mais tarde e não cobre todos os estados. |
 | `prettier`, `eslint-config-prettier` | Formatação automática verificada na CI, sem conflito com o ESLint (Princípio VII) | Regras de estilo do ESLint: mais lentas e configuração maior. |

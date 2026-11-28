@@ -6,7 +6,7 @@
 ## Conexão
 
 - **Endpoint**: mesma origem do front, caminho padrão `/socket.io`. Não há CORS.
-- **Servidor**: `new Server<ClientToServerEvents, ServerToClientEvents, never, SocketData>(httpServer, { maxHttpBufferSize: 16_384, serveClient: false })`.
+- **Servidor**: `new Server<ClientToServerEvents, ServerToClientEvents, never, SocketData>(httpServer, { maxHttpBufferSize: 16_384, serveClient: false, pingInterval: 10_000, pingTimeout: 5_000 })`.
 - **Cliente**: `io({ autoConnect: true })` tipado como `Socket<ServerToClientEvents, ClientToServerEvents>`. A reconexão automática padrão fica ligada.
 - **Sala Socket.IO**: `room:<roomId>`. O socket entra nela quando `room:create` ou `room:join` dá certo. Cada socket está em no máximo uma sala do app.
 
@@ -34,7 +34,7 @@
 | `story:add` | `{ title, description?, link? }` | `{ storyId }` | `NOT_FACILITATOR`, `INVALID_STORY`, `INVALID_LINK`, `STORY_LIMIT` | FR-008, FR-009 |
 | `story:update` | `{ storyId, title, description?, link? }` | `{}` | `STORY_NOT_FOUND`, `STORY_NOT_EDITABLE`, `INVALID_*` | FR-009 |
 | `story:remove` | `{ storyId }` | `{}` | `STORY_NOT_FOUND`, `STORY_NOT_EDITABLE` | FR-009 |
-| `story:get` | `{ storyId }` | `{ story: { id, title, description, link } }` | `NOT_FACILITATOR`, `STORY_NOT_FOUND` | FR-009 (consulta para edição; não gera `room:state`) |
+| `story:get` | `{ storyId }` | `{ story: { id, title, description, link } }` | `NOT_FACILITATOR`, `STORY_NOT_FOUND`, `SESSION_ENDED` | FR-009 (consulta para edição; não gera `room:state`) |
 | `vote:cast` | `{ card }` | `{}` | `NO_CURRENT_STORY`, `ROUND_REVEALED`, `INVALID_CARD` | FR-011, FR-012, FR-016 |
 | `vote:retract` | `{}` | `{}` | `NO_CURRENT_STORY`, `ROUND_REVEALED` | FR-012 |
 | `round:reveal` | `{}` | `{}` | `NOT_FACILITATOR`, `NO_CURRENT_STORY`, `NO_VOTES`, `ROUND_REVEALED` | FR-014, FR-015, FR-017 |

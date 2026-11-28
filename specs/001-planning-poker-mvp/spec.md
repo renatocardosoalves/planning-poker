@@ -172,7 +172,7 @@ Qualquer pessoa consegue usar todas as funcionalidades confortavelmente no celul
 **Histórias**
 
 - **FR-008**: O facilitador DEVE poder cadastrar histórias com título obrigatório (até 200 caracteres) e, opcionalmente, descrição (até 2.000 caracteres) e um link, que DEVE ser um endereço completo http:// ou https:// com até 2.000 caracteres; links com outros esquemas DEVEM ser recusados com mensagem clara.
-- **FR-009**: O facilitador DEVE poder cadastrar várias histórias antecipadamente, formando uma lista ordenada de histórias pendentes, e editar ou remover histórias ainda não estimadas.
+- **FR-009**: O facilitador DEVE poder cadastrar várias histórias antecipadamente, formando uma lista ordenada de histórias pendentes. Ele DEVE poder editar histórias pendentes ou a atual, e remover apenas pendentes; a atual pode ser pulada (FR-024).
 - **FR-010**: O sistema DEVE manter exatamente uma história atual por vez, visível a todos os presentes.
 
 **Votação**
@@ -256,7 +256,7 @@ Qualquer pessoa consegue usar todas as funcionalidades confortavelmente no celul
 - A identidade de cada pessoa na sala é mantida apenas no próprio dispositivo e navegador, sem conta; abrir o link em outro navegador cria uma nova pessoa.
 - O facilitador também vota, por padrão, como os demais participantes.
 - A estimativa final é sempre uma carta numérica do baralho, escolhida pelo facilitador, com sugestão automática (consenso ou carta mais próxima da média; sem sugestão quando só há votos ? e ☕).
-- O período de tolerância para desconexão é de 2 minutos; o período de inatividade para descartar a sala será definido no plano (referência sugerida: 12 horas sem atividade).
+- O período de tolerância para desconexão é de 2 minutos; o período de inatividade para descartar a sala é de 12 horas sem atividade, conforme definido no plano.
 - O limite de 30 participantes por sala atende times ágeis típicos; salas maiores não são objetivo do MVP.
 - A sessão é encerrada explicitamente pelo facilitador, de forma irreversível; o resumo continua visível em modo somente leitura a qualquer pessoa com o link enquanto a sala existir.
 - O app é usado em navegadores modernos de computador e celular com conexão à internet; não há modo offline.

@@ -172,7 +172,7 @@ O resumo não é armazenado; ele é calculado a partir de `stories` em cada vis�
 
 ## Comandos do domínio
 
-`applyCommand(room, actor, command, now)` recebe o ator, identificado pelo `participantId`. Ele devolve `{ room, events }` ou um `DomainError`.
+`applyCommand(room, actorId, command, now)` recebe o ator, identificado pelo `participantId`. Todo comando aceito passa por `commit(room, now)`, que incrementa `version` e grava `lastActivityAt = now`; um comando recusado não altera a sala. Ele devolve `{ room, events }` ou um `DomainError`.
 
 | Comando | Quem pode | Pré-condições principais | Erros |
 |---|---|---|---|
@@ -181,9 +181,9 @@ O resumo não é armazenado; ele é calculado a partir de `stories` em cada vis�
 | `connect` / `disconnect` | servidor | participante existe | — |
 | `story:add` | facilitador | título e link válidos; menos de 50 histórias | `NOT_FACILITATOR`, `INVALID_STORY`, `INVALID_LINK`, `STORY_LIMIT` |
 | `story:update` | facilitador | história existe e está `pending` ou `current` | `STORY_NOT_FOUND`, `STORY_NOT_EDITABLE` |
-| `story:remove` | facilitador | história existe e está `pending` | `STORY_NOT_FOUND`, `STORY_NOT_EDITABLE` |
+| `story:remove` | facilitador | história existe e está `pending` (a atual não pode ser removida, só pulada; FR-009) | `STORY_NOT_FOUND`, `STORY_NOT_EDITABLE` |
 | `vote:cast` | qualquer participante | rodada `voting`; carta válida | `NO_CURRENT_STORY`, `ROUND_REVEALED`, `INVALID_CARD` |
-| `vote:retract` | qualquer participante | rodada `voting` | `ROUND_REVEALED` |
+| `vote:retract` | qualquer participante | existe história atual; rodada `voting` | `NO_CURRENT_STORY`, `ROUND_REVEALED` |
 | `round:reveal` | facilitador | rodada `voting` com ≥ 1 voto | `NO_VOTES`, `ROUND_REVEALED` |
 | `round:reset` | facilitador | existe história atual | `NO_CURRENT_STORY` |
 | `story:finalize` | facilitador | rodada `revealed`; valor é carta numérica | `ROUND_NOT_REVEALED`, `INVALID_ESTIMATE` |
@@ -192,7 +192,7 @@ O resumo não é armazenado; ele é calculado a partir de `stories` em cada vis�
 
 Todos os comandos de escrita falham com `SESSION_ENDED` quando a sessão está encerrada (FR-028a). Todo comando de facilitador falha com `NOT_FACILITATOR` para os demais, inclusive enquanto o papel está vago (FR-014).
 
-**`sweep(room, now)`** não é um comando de ator, mas também é uma função pura ([R6](./research.md#r6-relógio-injetável-tolerância-de-2-minutos-e-expiração-de-12-horas)). Ela remove os desconectados há 2 min ou mais, transfere o facilitador e devolve `{ room, events, expired: boolean }`.
+**`sweep(room, now, { graceMs, idleTtlMs })`** não é um comando de ator, mas também é uma função pura ([R6](./research.md#r6-relógio-injetável-tolerância-de-2-minutos-e-expiração-de-12-horas)). Ela remove os desconectados há 2 min ou mais, transfere o facilitador e devolve `{ room, events, expired: boolean }`.
 
 **Atribuição de papel vago**: quando `facilitatorId === null`, o próximo `join` ou `connect` bem-sucedido torna aquela pessoa facilitadora e emite `facilitatorChanged`.
 

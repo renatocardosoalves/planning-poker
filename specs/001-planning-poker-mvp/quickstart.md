@@ -26,7 +26,7 @@ npm ci
 | `npm start` | Servidor de produção, que serve `apps/web/dist` e o Socket.IO na porta `PORT` (padrão 3000). |
 | `npm run lint` / `npm run format:check` / `npm run typecheck` | Qualidade (Princípio VII). |
 | `npm test` | Vitest de `packages/domain` e `apps/server`. |
-| `npm run test:e2e` | Playwright, que sobe o build de produção automaticamente via `webServer`. |
+| `npm run test:e2e` | Playwright, que sobe o build de produção automaticamente via `webServer`. Se o `setOffline` não derrubar o socket (ver V5), o `webServer` passa a usar `npm run build:e2e` (`vite build --mode e2e`). |
 
 ## Rodar em desenvolvimento
 
@@ -48,7 +48,7 @@ PORT=3000 npm start
 
 Abra `http://localhost:3000`. `GET /healthz` deve responder `200`.
 
-Variáveis aceitas (com valores padrão): `PORT=3000`, `ROOM_IDLE_TTL_MS=43200000` (12 h) e `DISCONNECT_GRACE_MS=120000` (2 min). Os dois tempos só devem ser alterados em testes manuais.
+Variáveis aceitas (com valores padrão): `PORT=3000`, `ROOM_IDLE_TTL_MS=43200000` (12 h), `DISCONNECT_GRACE_MS=120000` (2 min) e `ROOM_CREATE_PER_MINUTE_PER_IP=10`. Os dois tempos só devem ser alterados em testes manuais. O limite de criação só é elevado pela suíte E2E (no `webServer` do `playwright.config.ts`), que cria dezenas de salas a partir de `127.0.0.1`; em produção, fica no padrão.
 
 ---
 
@@ -99,12 +99,12 @@ Cada cenário indica a história e os requisitos da spec que cobre, e qual teste
 
 ### V5. Conexão resiliente e transferência do facilitador (História 5; FR-029 a FR-033, FR-032a)
 
-1. B vota 5. No DevTools de B, coloque Network em "Offline": o indicador de B passa a "reconectando" e, depois de 30 s, a "desconectado". Em A, Beto aparece como desconectado.
-2. Volte B para "Online" em menos de 2 min: B reaparece com o voto 5 mantido, e o indicador volta a "conectado".
+1. B vota 5. No DevTools de B, coloque Network em "Offline": o indicador de B passa a "reconectando" e, cerca de 30 s depois da detecção (até ~45 s após a queda), a "desconectado". O indicador usa só o estado do socket, então mostra "reconectando" mesmo com o navegador offline. Em A, Beto aparece como desconectado.
+2. Volte B para "Online" em menos de 2 min, antes ou depois dos 30 s: B reaparece com o voto 5 mantido em até 5 s, e o indicador volta sozinho a "conectado".
 3. Feche a janela B e reabra o link no mesmo navegador: Beto volta sem digitar o nome.
 4. Para validar a transferência à mão sem esperar 2 min, suba o servidor com `DISCONNECT_GRACE_MS=10000`. Deixe Ana offline por mais de 10 s: Beto (o conectado mais antigo) vira facilitador, e todos veem e ouvem o anúncio. Quando Ana volta, entra como participante.
 
-**Automatizado**: `apps/server/test/reconnect.test.ts` e `apps/server/test/facilitator-transfer.test.ts` (com `ManualClock`), `packages/domain/test/sweep.test.ts` e `e2e/reconnect.spec.ts` (com `context.setOffline`).
+**Automatizado**: `apps/server/test/reconnect.test.ts` e `apps/server/test/facilitator-transfer.test.ts` (com `ManualClock`), `packages/domain/test/sweep.test.ts` e `e2e/reconnect.spec.ts` (com `context.setOffline`). O primeiro teste desse arquivo confirma que o `setOffline` derruba o socket já aberto. Se não derrubar, os testes usam o fallback `window.__socket.io.engine.close()`, exposto só no build `vite build --mode e2e` e nunca em produção ([research R11](./research.md#r11-estado-da-conexão-no-cliente-fr-033)). Com o heartbeat de 10 s + 5 s ([R3](./research.md#r3-rooms-do-socketio-e-transporte)), a queda é detectada em até 15 s; "desconectado" aparece 30 s depois da detecção.
 
 ### V6. Celular, teclado, leitor de tela e movimento reduzido (História 6; FR-034 a FR-038)
 
@@ -118,15 +118,15 @@ Cada cenário indica a história e os requisitos da spec que cobre, e qual teste
 ### V7. Latência (Princípio III; SC-003, SC-007)
 
 ```bash
-npm test -- latency          # servidor: 30 clientes, 100 ações, p95 < 300 ms; inclui o pior caso
+npm test -- latency          # servidor: 30 clientes; votar, entrar, avançar, revelar/reiniciar; p95 < 300 ms; inclui o pior caso
 npm run test:e2e -- latency  # navegador: 2 contextos, 50 iterações, p95 < 300 ms
 ```
 
 O teste do servidor tem dois cenários:
-- **típico**: 30 clientes, sala com poucas histórias curtas;
-- **pior caso**: 30 participantes e 50 histórias com título de 200 caracteres, descrição de 2.000 e link de 2.000, com a história atual completa e rodada revelada. É o maior snapshot permitido, cerca de 40 KB ([research R15](./research.md#r15-limites-e-proteção-contra-abuso)). O teste também verifica que a lista `stories` do snapshot não traz `description` nem `link`.
+- **típico**: 30 clientes, sala com poucas histórias curtas; 100 ações de votar/retirar, 20 entradas e 20 avanços (`story:skip`), todas sequenciais;
+- **pior caso**: 30 participantes e 50 histórias com título de 200 caracteres, descrição de 2.000 e link de 2.000, com a história atual completa e rodada revelada; 100 ações alternando reiniciar e revelar. É o maior snapshot permitido, cerca de 40 KB ([research R15](./research.md#r15-limites-e-proteção-contra-abuso)). O teste também verifica que a lista `stories` do snapshot não traz `description` nem `link`.
 
-**Esperado**: os dois testes imprimem p50, p95 e o máximo de cada cenário, e passam com p95 abaixo de 300 ms em todos. O método está em [research R10](./research.md#r10-medição-de-latência-princípio-iii-sc-003-e-sc-007).
+**Esperado**: os dois testes imprimem p50, p95 e o máximo de cada ação e cenário, e passam com p95 abaixo de 300 ms em todos. O método está em [research R10](./research.md#r10-medição-de-latência-princípio-iii-sc-003-e-sc-007).
 
 ### V8. Privacidade e expiração (Princípio VI; FR-039, FR-040)
 

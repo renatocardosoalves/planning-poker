@@ -10,7 +10,7 @@ As APIs de Socket.IO (eventos tipados com generics e callbacks de confirmação)
 
 ## R1. Separação entre regras de negócio e infraestrutura
 
-**Decisão**: `packages/domain` contém o estado da sala e todas as regras como **funções puras**: `applyCommand(room, command, now) → { room, events } | DomainError`, `sweep(room, now)`, `computeRoundResult(votes)` e `toRoomView(room, viewerId)`. O domínio recebe `now` (epoch em ms) e IDs já gerados como parâmetros. Ele não lê relógio, não gera aleatoriedade e não conhece Socket.IO, React nem `localStorage`.
+**Decisão**: `packages/domain` contém o estado da sala e todas as regras como **funções puras**: `applyCommand(room, actorId, command, now) → { room, events } | DomainError`, `sweep(room, now, { graceMs, idleTtlMs })`, `computeRoundResult(votes)` e `toRoomView(room, viewerId)`. O domínio recebe `now` (epoch em ms) e IDs já gerados como parâmetros. Ele não lê relógio, não gera aleatoriedade e não conhece Socket.IO, React nem `localStorage`.
 
 **Justificativa**: o Princípio II exige regras testáveis sem servidor, navegador ou relógio real. Com funções puras, cada regra (votação, ocultação, média, consenso, sugestão, tolerância, transferência de facilitador, expiração) vira um teste de unidade determinístico escrito antes da implementação (TDD).
 
@@ -20,7 +20,7 @@ As APIs de Socket.IO (eventos tipados com generics e callbacks de confirmação)
 
 ## R2. Formato da sincronização: snapshot filtrado por pessoa
 
-**Decisão**: depois de cada comando aceito, o servidor envia a **cada socket da sala** um snapshot completo `room:state` montado por `toRoomView(room, viewerId)`. Cada snapshot tem um `version` monotônico. Antes da revelação, a visão traz apenas `hasVoted` de cada participante, mais o `myVote` do próprio destinatário. Depois da revelação, traz os votos revelados e o resultado calculado no servidor. O servidor também envia eventos `room:event` (entrada, revelação, consenso, troca de facilitador), usados pelo cliente só para anúncios a leitores de tela e para disparar animações.
+**Decisão**: depois de cada comando aceito, o servidor envia a **cada socket da sala** um snapshot completo `room:state` montado por `toRoomView(room, viewerId)`. Cada snapshot tem um `version` monotônico. Antes da revelação, a visão traz apenas `hasVoted` de cada participante, mais o `me.vote` do próprio destinatário. Depois da revelação, traz os votos revelados e o resultado calculado no servidor. O servidor também envia eventos `room:event` (entrada, revelação, consenso, troca de facilitador), usados pelo cliente só para anúncios a leitores de tela e para disparar animações.
 
 **Justificativa**:
 - Garante por construção que nenhum valor alheio sai do servidor antes da revelação (FR-013, SC-004, Princípio III). O filtro fica em uma única função pura, coberta por testes.
@@ -30,7 +30,7 @@ As APIs de Socket.IO (eventos tipados com generics e callbacks de confirmação)
 
 **Alternativas consideradas**:
 - Patches incrementais (diffs): menos bytes, mas exigem ordenação, reaplicação e ressincronização, e cada tipo de patch precisaria ser filtrado. Rejeitada (Princípio I).
-- Broadcast único para a room, com o `myVote` enviado à parte: economiza montagens de visão, mas cria dois canais que podem chegar fora de ordem. O ganho de desempenho é irrelevante na escala de 30 pessoas. Rejeitada.
+- Broadcast único para a room, com o `me.vote` enviado à parte: economiza montagens de visão, mas cria dois canais que podem chegar fora de ordem. O ganho de desempenho é irrelevante na escala de 30 pessoas. Rejeitada.
 
 ## R3. Rooms do Socket.IO e transporte
 
@@ -38,7 +38,8 @@ As APIs de Socket.IO (eventos tipados com generics e callbacks de confirmação)
 - transporte padrão, com WebSocket e fallback em long-polling;
 - `maxHttpBufferSize` de 16 KB;
 - `cors` desligado, porque o servidor serve o front na mesma origem;
-- `connectionStateRecovery` **não** é usado.
+- `connectionStateRecovery` **não** é usado;
+- heartbeat com `pingInterval: 10_000` e `pingTimeout: 5_000`. Com o padrão (25 s e 20 s), uma queda silenciosa só é percebida em até 45 s; com esses valores, a detecção acontece em ≤ 15 s nos dois lados. Isso mantém o indicador de conexão (R11) e a tolerância de 2 min (R6) próximos do momento real da queda, ao custo de um `ping` a cada 10 s por socket, irrelevante na escala de 30 pessoas por sala.
 
 **Justificativa**: a recuperação de estado é feita pela nossa identidade com token (R5) e pelo snapshot completo (R2). O `connectionStateRecovery` só reenvia pacotes perdidos e não restaura presença nem voto no nosso modelo. Usá-lo duplicaria o mecanismo e criaria um segundo caminho a testar.
 
@@ -76,7 +77,7 @@ As APIs de Socket.IO (eventos tipados com generics e callbacks de confirmação)
 
 **Decisão**:
 - O servidor recebe uma dependência `Clock { now(): number }` e um `Scheduler { every(ms, fn): Cancel }`.
-- Um único **varredor** roda a cada 1 s. Para cada sala, ele chama a função pura `sweep(room, now)`, que:
+- Um único **varredor** roda a cada 1 s. Para cada sala, ele chama a função pura `sweep(room, now, { graceMs, idleTtlMs })`, com os tempos vindos de `config.ts`, que:
   1. remove quem está desconectado há 2 min ou mais (`disconnectedAt + 120_000 <= now`) e descarta seus votos não revelados (FR-032);
   2. se o removido era o facilitador, transfere o papel ao conectado com menor `joinSeq`; se não houver ninguém conectado, o papel fica vago (`facilitatorId = null`) até a próxima conexão (FR-032a);
   3. informa se a sala está inativa há 12 h ou mais (`lastActivityAt + 43_200_000 <= now`). Nesse caso o servidor a descarta e desconecta os sockets dela (FR-040).
@@ -121,7 +122,13 @@ As APIs de Socket.IO (eventos tipados com generics e callbacks de confirmação)
 ## R10. Medição de latência (Princípio III, SC-003 e SC-007)
 
 **Decisão**: duas camadas de medição.
-1. **Servidor (Vitest + socket.io-client)**: 30 clientes reais conectados numa sala, contra o servidor rodando em porta efêmera. Um cliente executa 100 ações alternadas (votar e retirar o voto). Para cada ação, mede-se o tempo entre o `emit` e a chegada do `room:state` correspondente (pelo `version`) em **todos** os outros 29 clientes. Critério: p95 abaixo de 300 ms (SC-007). Como todos os clientes estão no mesmo processo, usa-se `performance.now()` como base de tempo única.
+1. **Servidor (Vitest + socket.io-client)**: 30 clientes reais conectados numa sala, contra o servidor rodando em porta efêmera. A amostra cobre as ações do SC-003:
+   - **votar**: 100 ações alternando votar e retirar o voto;
+   - **entrar**: 20 entradas de um cliente novo, com 29 fixos (cada um é removido com `ManualClock.advance` antes da próxima entrada);
+   - **avançar**: 20 `story:skip` com histórias pendentes;
+   - **revelar e reiniciar**: 100 ações alternadas no cenário de pior caso ([R15](#r15-limites-e-proteção-contra-abuso)).
+
+   Para cada ação, mede-se o tempo entre o `emit` e a chegada do `room:state` correspondente (pelo `version`) em **todos** os demais clientes. As ações são sequenciais: a próxima só sai depois que a anterior chegou a todos, o que mantém cada socket abaixo do limite de 20 eventos/s. Critério: p95 abaixo de 300 ms para cada ação (SC-003, SC-007). Como todos os clientes estão no mesmo processo, usa-se `performance.now()` como base de tempo única.
 2. **E2E (Playwright)**: dois contextos de navegador, A e B, na mesma sala. Em B, um `MutationObserver`, instalado com `page.addInitScript`, registra `performance.timeOrigin + performance.now()` quando o indicador "já votou" de A muda. Em A, registra-se o mesmo carimbo no `pointerdown` da carta. Os contextos rodam na mesma máquina, então os carimbos são comparáveis. São 50 iterações, o teste calcula o p95 e falha se ele passar de 300 ms (SC-003).
 
 **Justificativa**: o E2E mede a experiência real (renderização incluída), e o teste de servidor mede escala. Os dois rodam na CI. Polling no Playwright (`waitForFunction`) somaria o intervalo de polling à medida, por isso o carimbo é feito dentro da página.
@@ -130,10 +137,14 @@ As APIs de Socket.IO (eventos tipados com generics e callbacks de confirmação)
 
 ## R11. Estado da conexão no cliente (FR-033)
 
-**Decisão**: o cliente expõe um dos três estados:
+**Decisão**: o cliente expõe um dos três estados, derivados **só do estado do socket**, sem usar `navigator.onLine`:
 - **conectado**: socket conectado e `room:join` confirmado.
-- **reconectando**: a conexão caiu e as tentativas automáticas estão em andamento, por até 30 s desde a queda.
-- **desconectado**: `navigator.onLine === false` ou 30 s sem sucesso. O cliente continua tentando em segundo plano e oferece o botão "Tentar agora".
+- **reconectando**: a queda foi detectada e as tentativas automáticas estão em andamento, nos primeiros 30 s desde a **detecção**. Com o heartbeat do R3, uma queda silenciosa é detectada em ≤ 15 s.
+- **desconectado**: 30 s sem sucesso, contados a partir da detecção (no pior caso, ~45 s depois da queda real). O cliente continua tentando em segundo plano, oferece o botão "Tentar agora" e volta a **conectado** assim que uma tentativa der certo.
+
+Para cumprir o SC-006 (restauração em até 5 s depois que a rede volta), o cliente usa `reconnectionDelayMax: 2000` e chama `socket.connect()` no evento `online` da janela. Esse evento só antecipa a tentativa e não decide o estado exibido.
+
+**Simulação de queda nos E2E**: os testes usam `context.setOffline(true)`. O primeiro passo do `e2e/reconnect.spec.ts` confirma que isso derruba o socket já aberto. Se não derrubar, o fallback é `setOffline(true)` seguido de `window.__socket.io.engine.close()`. O `setOffline` impede a reconexão, e o `close()` provoca a queda na hora. O `window.__socket` é exposto **somente** quando `import.meta.env.MODE === "e2e"`, e nesse caso o `webServer` do Playwright passa a servir um build feito com `vite build --mode e2e`. O build de produção nunca expõe o socket. A alternativa de derrubar a conexão pelo servidor foi descartada: exigiria uma rota ou um evento só de teste no servidor, o que é mais superfície que uma variável global restrita ao modo de teste.
 
 O indicador fica sempre visível no cabeçalho, com ícone e texto. A mudança é anunciada numa região `aria-live="polite"`.
 
@@ -180,7 +191,7 @@ O indicador fica sempre visível no cabeçalho, com ícone e texto. A mudança �
 - até 30 participantes por sala (FR-007);
 - até 500 salas ativas por instância (criação recusada com `SERVER_BUSY`), para manter o pior caso de memória abaixo de 256 MB;
 - até 50 histórias por sala;
-- criação de salas limitada a 10 por minuto por IP;
+- criação de salas limitada a 10 por minuto por IP (configurável por `ROOM_CREATE_PER_MINUTE_PER_IP`, que a suíte E2E eleva porque cria dezenas de salas a partir de `127.0.0.1`);
 - por socket, um balde de tokens de 20 eventos por segundo, com pico de 40; acima disso o evento é recusado com `RATE_LIMITED`;
 - payload máximo de 16 KB.
 
