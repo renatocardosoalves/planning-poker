@@ -25,7 +25,8 @@ export interface RoomStore {
   readonly applyView: (view: RoomView) => boolean;
   readonly setConnection: (connection: ConnectionState) => void;
   readonly announce: (text: string) => void;
-  readonly dispose: () => void;
+  /** Starts applying the socket's room:state; returns the cleanup (use it in an effect). */
+  readonly listen: () => () => void;
 }
 
 /** Older announcements are dropped so the queue cannot grow without bounds. */
@@ -54,7 +55,6 @@ export function createRoomStore(socket: AppSocket): RoomStore {
   const onState = (view: RoomView): void => {
     applyView(view);
   };
-  socket.on("room:state", onState);
 
   return {
     subscribe(listener) {
@@ -75,9 +75,11 @@ export function createRoomStore(socket: AppSocket): RoomStore {
         announcements: [...state.announcements, announcement].slice(-MAX_ANNOUNCEMENTS),
       });
     },
-    dispose() {
-      socket.off("room:state", onState);
-      listeners.clear();
+    listen() {
+      socket.on("room:state", onState);
+      return () => {
+        socket.off("room:state", onState);
+      };
     },
   };
 }

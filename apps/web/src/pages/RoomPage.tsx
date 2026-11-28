@@ -1,11 +1,348 @@
-import { texts } from "../i18n/pt-BR.js";
+import {
+  validateDisplayName,
+  type Card,
+  type ErrorCode,
+  type RoomEvent,
+  type StoryInput,
+} from "@planning-poker/domain";
+import { useEffect, useId, useState, type SubmitEvent } from "react";
+import { Deck } from "../components/Deck.js";
+import { LiveAnnouncer } from "../components/LiveAnnouncer.js";
+import { ParticipantList } from "../components/ParticipantList.js";
+import { StoryForm } from "../components/StoryForm.js";
+import { StoryPanel } from "../components/StoryPanel.js";
+import { announcements, errorMessages, texts } from "../i18n/pt-BR.js";
+import { clearToken, getToken, saveToken } from "../realtime/identity.js";
+import { createRoomStore, useRoomStore, type RoomStore } from "../realtime/room-store.js";
+import { request, socket } from "../realtime/socket.js";
+import { navigate } from "../routing.js";
+import styles from "./RoomPage.module.css";
 
-/** Room screen; peek, join and the room itself arrive with User Story 1 (T057, T062). */
-export function RoomPage() {
+type Phase =
+  | { readonly name: "loading" }
+  | { readonly name: "askName"; readonly error: string | null }
+  | { readonly name: "notFound" }
+  | { readonly name: "full" }
+  | { readonly name: "ended" }
+  | { readonly name: "joined" };
+
+interface JoinAttempt {
+  readonly token?: string;
+  readonly displayName?: string;
+}
+
+/** Sends room:join and maps the answer to the next screen (contract, "Detalhes do room:join"). */
+async function joinRoom(roomId: string, store: RoomStore, attempt: JoinAttempt): Promise<Phase> {
+  const ack = await request("room:join", { roomId, ...attempt });
+  if (ack.ok) {
+    if (ack.token !== undefined) saveToken(roomId, ack.token);
+    store.applyView(ack.view);
+    return { name: "joined" };
+  }
+  switch (ack.error) {
+    case "ROOM_NOT_FOUND":
+      clearToken(roomId);
+      return { name: "notFound" };
+    case "ROOM_FULL":
+      return { name: "full" };
+    case "SESSION_ENDED":
+      return { name: "ended" };
+    case "NAME_REQUIRED":
+      // The saved token is unknown to this room: ask for a name as a new person.
+      clearToken(roomId);
+      return { name: "askName", error: null };
+    default:
+      return { name: "askName", error: errorMessages[ack.error] };
+  }
+}
+
+/** Decides the first screen: rejoin with the saved token, or check the room before asking a name. */
+async function enterRoom(roomId: string, store: RoomStore): Promise<Phase> {
+  const token = getToken(roomId);
+  // With a token, join directly: someone already in a full room must still get back in.
+  if (token !== undefined) return joinRoom(roomId, store, { token });
+
+  const peek = await request("room:peek", { roomId });
+  if (!peek.ok) return { name: "askName", error: errorMessages[peek.error] };
+  switch (peek.status) {
+    case "not_found":
+      return { name: "notFound" };
+    case "full":
+      return { name: "full" };
+    case "ended":
+      return { name: "ended" };
+    case "open":
+      return { name: "askName", error: null };
+  }
+}
+
+/** Screen-reader announcements; data comes from the room:state already applied (contract). */
+function announce(store: RoomStore, event: RoomEvent): void {
+  const { view } = store.getSnapshot();
+  switch (event.type) {
+    case "participantJoined":
+      if (event.participantId !== view?.me?.participantId) {
+        store.announce(announcements.participantJoined(event.displayName));
+      }
+      return;
+    case "participantLeft":
+      store.announce(announcements.participantLeft(event.displayName));
+      return;
+    case "storyStarted":
+      if (view?.currentStory?.id === event.storyId) {
+        store.announce(announcements.storyStarted(view.currentStory.title));
+      }
+      return;
+    default:
+      // The other events get their announcements with their user stories.
+      return;
+  }
+}
+
+export function RoomPage({ roomId }: { readonly roomId: string }) {
+  const [store] = useState(() => createRoomStore(socket));
+  const [phase, setPhase] = useState<Phase>({ name: "loading" });
+
+  useEffect(() => store.listen(), [store]);
+
+  useEffect(() => {
+    const onEvent = (event: RoomEvent): void => {
+      announce(store, event);
+    };
+    socket.on("room:event", onEvent);
+    return () => {
+      socket.off("room:event", onEvent);
+    };
+  }, [store]);
+
+  useEffect(() => {
+    let active = true;
+    void enterRoom(roomId, store)
+      .catch(() => ({ name: "askName", error: texts.genericError }) as const)
+      .then((next) => {
+        if (active) setPhase(next);
+      });
+    return () => {
+      active = false;
+    };
+  }, [roomId, store]);
+
+  async function joinWithName(displayName: string): Promise<void> {
+    const token = getToken(roomId);
+    try {
+      setPhase(
+        await joinRoom(
+          roomId,
+          store,
+          token === undefined ? { displayName } : { token, displayName },
+        ),
+      );
+    } catch {
+      setPhase({ name: "askName", error: texts.genericError });
+    }
+  }
+
   return (
-    <main>
-      <h1>{texts.room.title}</h1>
-      <p>{texts.room.loading}</p>
+    <main className="page">
+      <RoomContent phase={phase} store={store} onJoin={joinWithName} />
+      <LiveAnnouncer store={store} />
     </main>
+  );
+}
+
+function RoomContent({
+  phase,
+  store,
+  onJoin,
+}: {
+  readonly phase: Phase;
+  readonly store: RoomStore;
+  readonly onJoin: (name: string) => Promise<void>;
+}) {
+  switch (phase.name) {
+    case "loading":
+      return (
+        <>
+          <h1>{texts.room.title}</h1>
+          <p>{texts.room.loading}</p>
+        </>
+      );
+    case "notFound":
+      return <Unavailable message={texts.room.notFound} />;
+    case "full":
+      return <Unavailable message={texts.room.full} />;
+    case "ended":
+      return <Unavailable message={errorMessages.SESSION_ENDED} />;
+    case "askName":
+      return <JoinForm error={phase.error} onJoin={onJoin} />;
+    case "joined":
+      return <Room store={store} />;
+  }
+}
+
+function Unavailable({ message }: { readonly message: string }) {
+  return (
+    <>
+      <h1>{texts.room.title}</h1>
+      <p>{message}</p>
+      <a
+        className="button button-primary"
+        href="/"
+        onClick={(event) => {
+          event.preventDefault();
+          navigate("/");
+        }}
+      >
+        {texts.room.createNewRoom}
+      </a>
+    </>
+  );
+}
+
+function JoinForm({
+  error,
+  onJoin,
+}: {
+  readonly error: string | null;
+  readonly onJoin: (name: string) => Promise<void>;
+}) {
+  const id = useId();
+  const [name, setName] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const shownError = localError ?? error;
+
+  function submit(event: SubmitEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    const valid = validateDisplayName(name);
+    if (!valid.ok) {
+      setLocalError(errorMessages[valid.error]);
+      return;
+    }
+    setLocalError(null);
+    setSending(true);
+    void onJoin(valid.value).finally(() => {
+      setSending(false);
+    });
+  }
+
+  return (
+    <>
+      <h1>{texts.room.joinTitle}</h1>
+      <p>{texts.room.joinIntro}</p>
+      <form className={styles.joinForm} onSubmit={submit} noValidate>
+        <div className="field">
+          <label htmlFor={`${id}-name`}>{texts.room.nameLabel}</label>
+          <input
+            id={`${id}-name`}
+            autoComplete="nickname"
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+            }}
+            aria-invalid={shownError !== null}
+            aria-describedby={shownError === null ? undefined : `${id}-error`}
+          />
+          {shownError !== null && (
+            <p id={`${id}-error`} className="error-text" role="alert">
+              {shownError}
+            </p>
+          )}
+        </div>
+        <button type="submit" className="button button-primary" disabled={sending}>
+          {sending ? texts.room.joining : texts.room.join}
+        </button>
+      </form>
+    </>
+  );
+}
+
+async function send<T extends { ok: boolean; error?: ErrorCode }>(
+  store: RoomStore,
+  pending: Promise<T>,
+): Promise<ErrorCode | null> {
+  try {
+    const ack = await pending;
+    if (ack.ok) return null;
+    const error = ack.error ?? "INVALID_PAYLOAD";
+    store.announce(errorMessages[error]);
+    return error;
+  } catch {
+    store.announce(texts.genericError);
+    return "INVALID_PAYLOAD";
+  }
+}
+
+function Room({ store }: { readonly store: RoomStore }) {
+  const { view } = useRoomStore(store);
+  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  if (view === null) return null;
+
+  const me = view.me;
+  const isFacilitator = me?.isFacilitator ?? false;
+  const voting = view.round?.status === "voting";
+
+  async function copyLink(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopy("copied");
+      store.announce(texts.room.linkCopied);
+    } catch {
+      setCopy("failed");
+    }
+  }
+
+  function vote(card: Card): void {
+    void send(store, request("vote:cast", { card }));
+  }
+
+  function retract(): void {
+    void send(store, request("vote:retract", {}));
+  }
+
+  async function addStory(input: StoryInput): Promise<ErrorCode | null> {
+    const error = await send(store, request("story:add", input));
+    if (error === null) store.announce(texts.story.added(input.title));
+    return error;
+  }
+
+  return (
+    <>
+      <header className={styles.header}>
+        <h1>{texts.room.title}</h1>
+        <div className={styles.share}>
+          <button type="button" className="button" onClick={() => void copyLink()}>
+            {texts.room.copyLink}
+          </button>
+          {copy === "copied" && <span className="hint">{texts.room.linkCopied}</span>}
+          {copy === "failed" && <span className="error-text">{texts.room.copyFailed}</span>}
+        </div>
+      </header>
+      <div className={styles.layout}>
+        <div className={styles.main}>
+          {view.currentStory === null ? (
+            <p>{isFacilitator ? texts.room.firstStoryHint : texts.room.waitingForStory}</p>
+          ) : (
+            <StoryPanel story={view.currentStory} />
+          )}
+          {view.round !== null && (
+            <Deck
+              selected={me?.vote ?? null}
+              disabled={me === null || !voting}
+              onVote={vote}
+              onRetract={retract}
+            />
+          )}
+          {isFacilitator && <StoryForm onSubmit={addStory} />}
+        </div>
+        <aside className={styles.side}>
+          <ParticipantList
+            participants={view.participants}
+            viewerId={me?.participantId ?? null}
+            showVotes={voting}
+          />
+        </aside>
+      </div>
+    </>
   );
 }
