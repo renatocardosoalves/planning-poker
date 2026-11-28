@@ -8,6 +8,7 @@
 import { performance } from "node:perf_hooks";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createRoomAs, joinAs, type Member } from "./support/rooms.js";
+import { seedWorstCaseRoom } from "./support/worst-case.js";
 import {
   connectClient,
   emitAck,
@@ -58,6 +59,32 @@ function deliveries(receivers: readonly TestClient[], version: number, start: ()
       return performance.now() - start();
     }),
   );
+}
+
+/** The version of the last room:state each client received, kept up to date. */
+function trackVersions(clients: readonly TestClient[]): Map<TestClient, number> {
+  const versions = new Map<TestClient, number>();
+  for (const client of clients) {
+    client.on("room:state", (view) => versions.set(client, view.version));
+  }
+  return versions;
+}
+
+/**
+ * Sends one action and measures, for each receiver, the delay until the room:state with the
+ * next version arrived. The previous action must have reached everyone (sequential actions).
+ */
+async function measure(
+  receivers: readonly TestClient[],
+  version: number,
+  send: () => Promise<{ ok: boolean }>,
+): Promise<number[]> {
+  server.clock.advance(ACTION_PACE_MS);
+  let startedAt = 0;
+  const arrived = deliveries(receivers, version + 1, () => startedAt);
+  startedAt = performance.now();
+  expect(await send()).toEqual({ ok: true });
+  return arrived;
 }
 
 async function roomOf(size: number): Promise<Member> {
@@ -139,4 +166,74 @@ describe("latency, typical room (SC-003, SC-007)", () => {
     expect(members).toHaveLength(30);
     expect(report("join (10 → 30 people)", samples)).toBeLessThan(P95_LIMIT_MS);
   });
+});
+
+describe("latency, advancing through the queue (SC-003, SC-007)", () => {
+  it("delivers each story:skip to the other 29 people with p95 below 300 ms", async () => {
+    const ana = await roomOf(30);
+    for (let i = 0; i <= 20; i++) {
+      server.clock.advance(ACTION_PACE_MS);
+      expect((await emitAck(ana.client, "story:add", { title: `História ${String(i)}` })).ok).toBe(
+        true,
+      );
+    }
+    const receivers = members.filter((m) => m !== ana).map((m) => m.client);
+    let version = await currentVersion(ana);
+
+    const samples: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      samples.push(
+        ...(await measure(receivers, version, () => emitAck(ana.client, "story:skip", {}))),
+      );
+      version += 1;
+    }
+
+    expect(samples).toHaveLength(20 * 29);
+    expect(report("skip (30 people, 20 pending)", samples)).toBeLessThan(P95_LIMIT_MS);
+  });
+});
+
+describe("latency, worst-case room (R10, R15, quickstart V7)", () => {
+  it(
+    "delivers round:reset and round:reveal to the other 29 people with p95 below 300 ms",
+    { timeout: 180_000 },
+    async () => {
+      const seeded = await seedWorstCaseRoom(server);
+      members = [...seeded.members];
+      const ana = seeded.facilitator;
+      const receivers = members.filter((m) => m !== ana).map((m) => m.client);
+      const versions = trackVersions(receivers);
+      let version = seeded.view.version;
+
+      /** Votes again, one person at a time and outside the measurement, before a reveal. */
+      async function revote(): Promise<void> {
+        version += members.length;
+        const allVoted = deliveries(receivers, version, () => 0);
+        for (const member of members) {
+          server.clock.advance(ACTION_PACE_MS);
+          expect(await emitAck(member.client, "vote:cast", { card: 8 })).toEqual({ ok: true });
+        }
+        await allVoted;
+      }
+
+      const samples = { reset: [] as number[], reveal: [] as number[] };
+      for (let i = 0; i < WARM_UP + 100; i++) {
+        const isReset = i % 2 === 0;
+        if (!isReset) await revote();
+        const delays = await measure(receivers, version, () =>
+          emitAck(ana.client, isReset ? "round:reset" : "round:reveal", {}),
+        );
+        version += 1;
+        if (i >= WARM_UP) samples[isReset ? "reset" : "reveal"].push(...delays);
+      }
+
+      expect([...versions.values()].every((v) => v === version)).toBe(true);
+      expect(samples.reset.length + samples.reveal.length).toBe(100 * 29);
+      console.log(`[latency] worst-case revealed snapshot: ${String(seeded.snapshotBytes)} bytes`);
+      const p95Reset = report("reset (worst case)", samples.reset);
+      const p95Reveal = report("reveal (worst case)", samples.reveal);
+      expect(p95Reset).toBeLessThan(P95_LIMIT_MS);
+      expect(p95Reveal).toBeLessThan(P95_LIMIT_MS);
+    },
+  );
 });
