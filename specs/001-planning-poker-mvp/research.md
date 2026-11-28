@@ -247,6 +247,24 @@ Cada mudança envia um snapshot para cada um dos 30 sockets, cerca de 1,2 MB (an
 
 **Justificativa**: componentes nativos dão comportamento de teclado e de leitor de tela corretos, sem ARIA customizado (Princípio IV, FR-035 e FR-036).
 
+## R20. Tipografia: Montserrat hospedada localmente
+
+**Decisão**: a fonte da interface é a Montserrat, servida pela própria aplicação a partir de `apps/web/public/fonts/`:
+- fonte variável, com pesos de 300 a 700 no estilo normal e de 300 a 500 no itálico;
+- só os subconjuntos `latin` e `latin-ext`, nos arquivos WOFF2 oficiais do Google Fonts (v31), com a licença SIL OFL 1.1 em `apps/web/public/fonts/OFL.txt`;
+- declarada em `apps/web/src/styles/tokens.css` com `font-display: swap` e `unicode-range`, e com `system-ui, sans-serif` como reserva.
+
+**Justificativa**:
+- A Montserrat é o padrão tipográfico do time para todos os projetos.
+- Servida da mesma origem, ela não exige mudar a CSP (`default-src 'self'`, [R14](#r14-servir-o-front-e-endurecimento-do-servidor-http)) e não envia o IP dos visitantes a terceiros (Princípio VI, LGPD).
+- **Custo**: os quatro arquivos somam ~220 KB no repositório, mas o navegador baixa só o que a página usa. O `unicode-range` faz o português, cujos acentos estão no subconjunto `latin`, carregar só esse arquivo: ~37 KB, ou ~76 KB quando há itálico. O `latin-ext` só é baixado se aparecerem caracteres fora do Latin-1, como em alguns nomes de pessoas.
+- O `font-display: swap` mostra o texto na hora com a fonte de reserva, então a fonte nunca atrasa a exibição do estado.
+
+**Alternativas consideradas**:
+- Google Fonts por CDN (`fonts.googleapis.com`): exigiria abrir a CSP para dois domínios externos, e cada visitante enviaria o próprio IP ao Google. Rejeitada (Princípio VI).
+- Pacote `@fontsource/montserrat`: uma dependência npm só para entregar quatro arquivos estáticos, além de atualizações a acompanhar. Rejeitada (Princípio I).
+- Só a fonte do sistema: zero bytes, mas contraria o padrão tipográfico do time. Rejeitada.
+
 ---
 
 ## Itens que ficaram fora (não bloqueiam)

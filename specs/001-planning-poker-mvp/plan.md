@@ -1,6 +1,8 @@
 # Plano de Implementação: Planning Poker em Tempo Real (MVP)
 
 > **Revisão (2026-11-28)**: as mudanças posteriores à aprovação foram revisadas e reaprovadas pelo time: na spec, o FR-009 (editar pendentes ou a atual, remover só pendentes) e as Premissas (inatividade de 12 h); no plano, a dependência de desenvolvimento `eslint-plugin-react`.
+>
+> **Revisão pendente (2026-11-28)**: a tipografia com a Montserrat hospedada localmente ([research R20](./research.md#r20-tipografia-montserrat-hospedada-localmente)) foi adotada durante a Fase 2 e entra no plano agora. Ela é aprovada pela revisão do PR que traz esta mudança.
 
 **Branch**: `001-planning-poker-mvp` | **Data**: 2026-11-28 | **Spec**: [spec.md](./spec.md)
 
@@ -63,7 +65,7 @@ Os detalhes e as alternativas descartadas estão em [research.md](./research.md)
 - 14 eventos cliente → servidor (13 comandos e a consulta `story:get`) e 3 servidor → cliente ([contracts](./contracts/socket-events.md)).
 - Snapshot enxuto: a lista de histórias vai sem descrição e link, que seguem só em `currentStory`. O pior caso fica em ~40 KB por snapshot ([research R2 e R15](./research.md#r15-limites-e-proteção-contra-abuso)).
 
-Não restou nenhum ponto marcado como NEEDS CLARIFICATION: os pontos em aberto foram resolvidos em [research.md](./research.md) (R1–R19).
+Não restou nenhum ponto marcado como NEEDS CLARIFICATION: os pontos em aberto foram resolvidos em [research.md](./research.md) (R1–R20).
 
 ## Verificação da Constituição
 
@@ -172,6 +174,7 @@ apps/server/
 apps/web/
 ├── package.json
 ├── index.html
+├── public/fonts/            # Montserrat WOFF2 (latin, latin-ext) + OFL.txt (R20)
 ├── vite.config.ts           # proxy /socket.io → :3000 (ws)
 └── src/
     ├── main.tsx
@@ -197,7 +200,7 @@ apps/web/
     │   └── LiveAnnouncer.tsx# role="status"
     ├── animation/
     │   └── motion.ts        # helpers gsap.matchMedia (reduced motion)
-    └── styles/              # tokens.css (cores AA) + *.module.css
+    └── styles/              # tokens.css (cores AA, @font-face da Montserrat) + *.module.css
 
 e2e/
 ├── voting.spec.ts  reveal.spec.ts  flow.spec.ts  summary.spec.ts
@@ -239,6 +242,7 @@ e2e/
 | `react`, `react-dom` | web | Interface declarativa com estado reativo, pedida pelo time | JS puro: o volume de atualizações em tempo real e de componentes acessíveis tornaria o código maior e mais frágil. |
 | `gsap` | web | Exigido pelo Princípio V para animações de feedback | CSS ou Web Animations: vetado pela constituição para animações de feedback. |
 | `@gsap/react` | web | `useGSAP` faz o *cleanup* automático do contexto e do `matchMedia` ao desmontar (Princípio V) | `useLayoutEffect` + `gsap.context()` à mão: reimplementa o hook oficial, com risco de vazar timelines. |
+| Montserrat (arquivos WOFF2, SIL OFL 1.1) | web (`public/fonts/`) | Padrão tipográfico do time, servido da mesma origem, sem pacote npm ([R20](./research.md#r20-tipografia-montserrat-hospedada-localmente)) | Google Fonts por CDN: abriria a CSP a terceiros e enviaria o IP dos visitantes ao Google (Princípio VI). `@fontsource/montserrat`: pacote npm só para quatro arquivos estáticos. |
 
 **Dependências avaliadas e não adotadas**: `nanoid` (o `node:crypto` basta, R4), `zod` (validação à mão, R9), `express` (R14), `react-router` e libs de estado (R13), `pino` (R16), `concurrently` (dois terminais em desenvolvimento), `@testing-library/react` + `jsdom` (a UI é coberta por E2E, e as regras ficam no domínio).
 
