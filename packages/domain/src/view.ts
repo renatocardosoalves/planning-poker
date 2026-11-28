@@ -54,8 +54,14 @@ function roundView(round: Round | null): RoundView | null {
   if (round.status === "voting") {
     return { status: "voting", number: round.number, votedCount: round.votes.size };
   }
-  // The revealed projection arrives with User Story 2, test first (T069, T072).
-  throw new Error("The revealed round view is not implemented yet");
+  if (round.revealed === null) throw new Error("A revealed round must carry its result");
+  // Identical for every viewer (FR-021): the votes and the server-side result.
+  return {
+    status: "revealed",
+    number: round.number,
+    votes: round.revealed.votes.map((vote) => ({ ...vote })),
+    result: round.revealed.result,
+  };
 }
 
 /** `viewerId` is null for read-only visitors of an ended session. */

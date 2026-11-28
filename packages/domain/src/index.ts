@@ -5,3 +5,4 @@ export * from "./room.js";
 export * from "./commands.js";
 export * from "./presence.js";
 export * from "./view.js";
+export * from "./round-result.js";
