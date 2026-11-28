@@ -176,8 +176,8 @@ Identificadores, comentários técnicos e mensagens de commit ficam em inglês. 
 
 ### Testes e implementação do servidor da US2
 
-- [ ] T073 [US2] Escrever o teste de integração da revelação com 4 clientes votando 3, 5, 5 e ?, que deve falhar: o facilitador revela e todos recebem o mesmo `round.votes` e o mesmo `result` (média 4,333…, distribuição `3:1, 5:2, ?:1`, sem consenso); cada cliente recebe `room:state` antes de `room:event` `votesRevealed`; não facilitador recebe `NOT_FACILITATOR`; um `vote:cast` enviado no mesmo tique da revelação produz um único resultado igual para todos, em `apps/server/test/reveal-flow.test.ts`
-- [ ] T074 [US2] Implementar o handler `round:reveal` até T073 passar, em `apps/server/src/socket-handlers.ts` (depende de T072, T073)
+- [X] T073 [US2] Escrever o teste de integração da revelação com 4 clientes votando 3, 5, 5 e ?, que deve falhar: o facilitador revela e todos recebem o mesmo `round.votes` e o mesmo `result` (média 4,333…, distribuição `3:1, 5:2, ?:1`, sem consenso); cada cliente recebe `room:state` antes de `room:event` `votesRevealed`; não facilitador recebe `NOT_FACILITATOR`; um `vote:cast` enviado no mesmo tique da revelação produz um único resultado igual para todos, em `apps/server/test/reveal-flow.test.ts`
+- [X] T074 [US2] Implementar o handler `round:reveal` até T073 passar, em `apps/server/src/socket-handlers.ts` (depende de T072, T073)
 
 ### Implementação web da US2
 
@@ -190,7 +190,7 @@ Identificadores, comentários técnicos e mensagens de commit ficam em inglês. 
 
 - [ ] T079 [P] [US2] Escrever o E2E do fluxo crítico "revelar votos" com 4 contextos: "Revelar" desabilitado antes do primeiro voto; votos 3, 5, 5 e ? → todas as páginas mostram média "4,3", distribuição 3→1, 5→2, ?→1 e "Sem consenso"; as cartas ficam desabilitadas depois da revelação; numa sala nova, votos 8, 8, 8 e ☕ → "Consenso em 8"; votos 5, ?, ? → média "5,0" e "Sem consenso"; só ? e ☕ → média "—", em `e2e/reveal.spec.ts`
 - [ ] T080 [US2] Acrescentar às verificações axe a sala com votos revelados, sem consenso e com consenso, nos projetos `chromium` e `mobile-360`, esperando o fim da animação antes da análise, em `e2e/a11y.spec.ts` (depende de T064)
-- [ ] T081 [P] [US2] Criar o helper `seedWorstCaseRoom(server)` para o cenário de **pior caso** (R15): conecta 30 clientes, cadastra 50 histórias, cada uma com título de 200 caracteres, descrição de 2.000 caracteres e link `https://` de 2.000 caracteres, faz os 30 votarem e revela; devolve os clientes e o tamanho em bytes do `room:state` revelado, com um teste que verifica que cada item de `view.stories` tem exatamente as chaves `id`, `title`, `status` e `finalEstimate` (sem `description` nem `link`), que só `currentStory` traz descrição e link, e que imprime o tamanho do snapshot (esperado ~40 KB), em `apps/server/test/support/worst-case.ts` e `apps/server/test/worst-case-snapshot.test.ts` (depende de T074)
+- [X] T081 [P] [US2] Criar o helper `seedWorstCaseRoom(server)` para o cenário de **pior caso** (R15): conecta 30 clientes, cadastra 50 histórias, cada uma com título de 200 caracteres, descrição de 2.000 caracteres e link `https://` de 2.000 caracteres, faz os 30 votarem e revela; devolve os clientes e o tamanho em bytes do `room:state` revelado, com um teste que verifica que cada item de `view.stories` tem exatamente as chaves `id`, `title`, `status` e `finalEstimate` (sem `description` nem `link`), que só `currentStory` traz descrição e link, e que imprime o tamanho do snapshot (esperado ~40 KB), em `apps/server/test/support/worst-case.ts` e `apps/server/test/worst-case-snapshot.test.ts` (depende de T074)
 
 **Checkpoint**: US1 + US2 formam o MVP utilizável: votar às cegas e revelar com resultado idêntico para todos, com o snapshot de pior caso verificado.
 
