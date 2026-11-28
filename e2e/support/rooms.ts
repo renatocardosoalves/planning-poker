@@ -1,7 +1,7 @@
 import { expect, type Browser, type Page } from "@playwright/test";
 import type { Card } from "@planning-poker/domain";
 import { cardLabel, texts } from "../../apps/web/src/i18n/pt-BR";
-import { createParticipant, createRoomAs, type Participant } from "./fixtures";
+import { createParticipant, createRoomAs, currentStory, type Participant } from "./fixtures";
 
 export interface EstimationRoom {
   readonly roomUrl: string;
@@ -25,7 +25,7 @@ export async function roomWithStory(
   await facilitator.page.getByLabel(texts.story.titleLabel).fill(title);
   await facilitator.page.getByRole("button", { name: texts.story.submit }).click();
   for (const person of people) {
-    await expect(person.page.getByText(title, { exact: true })).toBeVisible();
+    await expect(currentStory(person.page)).toContainText(title);
   }
   return {
     roomUrl,
@@ -41,7 +41,7 @@ export async function voteAll(room: EstimationRoom, cards: readonly Card[]): Pro
   for (const [i, card] of cards.entries()) {
     const person = room.people[i];
     if (person === undefined) throw new Error(`nobody to vote ${String(card)}`);
-    const radio = person.page.getByRole("radio", { name: cardLabel(card) });
+    const radio = person.page.getByRole("radio", { name: cardLabel(card), exact: true });
     await radio.click();
     await expect(radio).toBeChecked();
   }
@@ -87,4 +87,47 @@ export async function waitForRevealAnimation(page: Page): Promise<void> {
       ),
     )
     .toBe(true);
+}
+
+function facilitatorOf(room: EstimationRoom): Participant {
+  const facilitator = room.people[0];
+  if (facilitator === undefined) throw new Error("missing facilitator");
+  return facilitator;
+}
+
+/** The row of a story in the queue. */
+export function storyRow(page: Page, title: string) {
+  return page.locator("[data-story-id]").filter({ hasText: title });
+}
+
+/** The facilitator registers stories, one after the other, through the "Nova história" form. */
+export async function addStories(room: EstimationRoom, titles: readonly string[]): Promise<void> {
+  const { page } = facilitatorOf(room);
+  const form = page.getByRole("form", { name: texts.story.formHeading });
+  for (const title of titles) {
+    await form.getByLabel(texts.story.titleLabel).fill(title);
+    await form.getByRole("button", { name: texts.story.submit }).click();
+    await expect(form.getByLabel(texts.story.titleLabel)).toHaveValue("");
+  }
+  for (const person of room.people) {
+    for (const title of titles) await expect(storyRow(person.page, title)).toBeVisible();
+  }
+}
+
+/** Opens the final-estimate dialog of a revealed round. */
+export async function openFinalizeDialog(room: EstimationRoom) {
+  const { page } = facilitatorOf(room);
+  await page.getByRole("button", { name: texts.facilitator.finalize }).click();
+  const dialog = page.getByRole("dialog", { name: texts.finalize.heading });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Waits until every page shows `title` as the story being estimated, with a fresh round. */
+export async function expectCurrentStory(room: EstimationRoom, title: string): Promise<void> {
+  for (const person of room.people) {
+    await expect(currentStory(person.page)).toContainText(title);
+    await expect(person.page.getByRole("region", { name: texts.result.heading })).toHaveCount(0);
+    await expect(person.page.getByRole("radio", { name: cardLabel(5), exact: true })).toBeEnabled();
+  }
 }

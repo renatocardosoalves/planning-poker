@@ -1,19 +1,37 @@
-import { validateStoryInput, type ErrorCode, type StoryInput } from "@planning-poker/domain";
-import { useId, useState, type SubmitEvent } from "react";
+import {
+  validateStoryInput,
+  type ErrorCode,
+  type StoryDetailsView,
+  type StoryInput,
+} from "@planning-poker/domain";
+import { useEffect, useId, useRef, useState, type SubmitEvent } from "react";
 import { errorMessages, texts } from "../i18n/pt-BR.js";
 import styles from "./StoryForm.module.css";
 
 interface Props {
   /** Sends the story; resolves with the server error, or null when it was accepted. */
   readonly onSubmit: (input: StoryInput) => Promise<ErrorCode | null>;
+  /** Edit mode (FR-009): the story's current values; the title field gets the focus. */
+  readonly initial?: StoryDetailsView;
+  /** Edit mode only: leaves without saving. */
+  readonly onCancel?: () => void;
 }
 
-/** FR-008: the facilitator registers a story; the same rules are checked before sending. */
-export function StoryForm({ onSubmit }: Props) {
+/**
+ * FR-008, FR-009: the facilitator registers a story, or edits a pending or current one. The
+ * same rules as the server's are checked before sending.
+ */
+export function StoryForm({ onSubmit, initial, onCancel }: Props) {
   const id = useId();
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [link, setLink] = useState("");
+  const editing = initial !== undefined;
+  const titleRef = useRef<HTMLInputElement>(null);
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [link, setLink] = useState(initial?.link ?? "");
+
+  useEffect(() => {
+    if (editing) titleRef.current?.focus();
+  }, [editing]);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -29,7 +47,7 @@ export function StoryForm({ onSubmit }: Props) {
     const refused = await onSubmit(valid.value);
     setSending(false);
     setError(refused);
-    if (refused === null) {
+    if (refused === null && !editing) {
       setTitle("");
       setDescription("");
       setLink("");
@@ -43,12 +61,18 @@ export function StoryForm({ onSubmit }: Props) {
   const linkInvalid = error === "INVALID_LINK";
 
   return (
-    <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate>
-      <h2 id={`${id}-heading`}>{texts.story.formHeading}</h2>
+    <form
+      className={styles.form}
+      aria-labelledby={`${id}-heading`}
+      onSubmit={(event) => void submit(event)}
+      noValidate
+    >
+      <h2 id={`${id}-heading`}>{editing ? texts.story.editHeading : texts.story.formHeading}</h2>
       <div className="field">
         <label htmlFor={`${id}-title`}>{texts.story.titleLabel}</label>
         <input
           id={`${id}-title`}
+          ref={titleRef}
           value={title}
           onChange={(event) => {
             setTitle(event.target.value);
@@ -96,9 +120,16 @@ export function StoryForm({ onSubmit }: Props) {
           {errorMessages[error]}
         </p>
       )}
-      <button type="submit" className="button button-primary" disabled={sending}>
-        {texts.story.submit}
-      </button>
+      <div className={styles.actions}>
+        <button type="submit" className="button button-primary" disabled={sending}>
+          {editing ? texts.story.save : texts.story.submit}
+        </button>
+        {onCancel !== undefined && (
+          <button type="button" className="button" onClick={onCancel}>
+            {texts.story.cancel}
+          </button>
+        )}
+      </div>
     </form>
   );
 }

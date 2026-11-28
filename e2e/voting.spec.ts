@@ -5,7 +5,7 @@
 import type { RoomView } from "@planning-poker/domain";
 import { expect, test, type Page } from "@playwright/test";
 import { cardLabel, errorMessages, texts } from "../apps/web/src/i18n/pt-BR";
-import { createParticipant, createRoomAs } from "./support/fixtures";
+import { createParticipant, createRoomAs, currentStory } from "./support/fixtures";
 import { recordSocketPackets, type ReceivedPacket } from "./support/socket-packets";
 
 function participantRow(page: Page, name: string) {
@@ -56,7 +56,7 @@ test("create, join and vote blind", async ({ browser }) => {
   await ana.page.getByLabel(texts.story.titleLabel).fill("Login com e-mail");
   await ana.page.getByRole("button", { name: texts.story.submit }).click();
   for (const page of [ana.page, beto.page]) {
-    await expect(page.getByText("Login com e-mail", { exact: true })).toBeVisible();
+    await expect(currentStory(page)).toContainText("Login com e-mail");
   }
   await expect(beto.page.getByRole("button", { name: texts.story.submit })).toHaveCount(0);
 

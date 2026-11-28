@@ -2,18 +2,24 @@ import {
   validateDisplayName,
   type Card,
   type ErrorCode,
+  type NumericCard,
   type RoomEvent,
+  type StoryDetailsView,
+  type StoryId,
   type StoryInput,
+  type StoryView,
 } from "@planning-poker/domain";
 import { useEffect, useId, useState, type SubmitEvent } from "react";
 import { Deck } from "../components/Deck.js";
 import { FacilitatorControls } from "../components/FacilitatorControls.js";
+import { FinalizeDialog } from "../components/FinalizeDialog.js";
 import { LiveAnnouncer } from "../components/LiveAnnouncer.js";
 import { ParticipantList } from "../components/ParticipantList.js";
 import { RevealedCards } from "../components/RevealedCards.js";
 import { RoundResult } from "../components/RoundResult.js";
 import { StoryForm } from "../components/StoryForm.js";
 import { StoryPanel } from "../components/StoryPanel.js";
+import { StoryQueue } from "../components/StoryQueue.js";
 import { announcements, errorMessages, texts } from "../i18n/pt-BR.js";
 import { clearToken, getToken, saveToken } from "../realtime/identity.js";
 import { createRoomStore, useRoomStore, type RoomStore } from "../realtime/room-store.js";
@@ -79,9 +85,16 @@ async function enterRoom(roomId: string, store: RoomStore): Promise<Phase> {
   }
 }
 
-/** Screen-reader announcements; data comes from the room:state already applied (contract). */
-function announce(store: RoomStore, event: RoomEvent): void {
+/**
+ * Screen-reader announcements; data comes from the room:state already applied (contract).
+ * Only the latest announcement is read, so finishing a story and starting the next one are
+ * said together, and the storyStarted that follows is not repeated (`started` remembers it).
+ */
+function announce(store: RoomStore, event: RoomEvent, started: { id: StoryId | null }): void {
   const { view } = store.getSnapshot();
+  const next = view?.currentStory ?? null;
+  const withNext = (text: string) =>
+    next === null ? text : `${text} ${announcements.storyStarted(next.title)}`;
   switch (event.type) {
     case "participantJoined":
       if (event.participantId !== view?.me?.participantId) {
@@ -98,7 +111,22 @@ function announce(store: RoomStore, event: RoomEvent): void {
         store.announce(announcements.votesRevealed(average, consensus));
       }
       return;
+    case "roundReset":
+      store.announce(announcements.roundReset());
+      return;
+    case "storyFinalized":
+      started.id = next?.id ?? null;
+      store.announce(withNext(announcements.storyFinalized(event.estimate)));
+      return;
+    case "storySkipped":
+      started.id = next?.id ?? null;
+      store.announce(withNext(announcements.storySkipped()));
+      return;
     case "storyStarted":
+      if (started.id === event.storyId) {
+        started.id = null;
+        return;
+      }
       if (view?.currentStory?.id === event.storyId) {
         store.announce(announcements.storyStarted(view.currentStory.title));
       }
@@ -116,8 +144,9 @@ export function RoomPage({ roomId }: { readonly roomId: string }) {
   useEffect(() => store.listen(), [store]);
 
   useEffect(() => {
+    const started: { id: StoryId | null } = { id: null };
     const onEvent = (event: RoomEvent): void => {
-      announce(store, event);
+      announce(store, event, started);
     };
     socket.on("room:event", onEvent);
     return () => {
@@ -286,12 +315,18 @@ async function send<T extends { ok: boolean; error?: ErrorCode }>(
 function Room({ store }: { readonly store: RoomStore }) {
   const { view } = useRoomStore(store);
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  /** The round whose final-estimate dialog is open, so a new round never reopens it. */
+  const [finalizing, setFinalizing] = useState<string | null>(null);
   if (view === null) return null;
 
   const me = view.me;
   const isFacilitator = me?.isFacilitator ?? false;
   const { round } = view;
   const voting = round?.status === "voting";
+  const roundKey =
+    view.currentStory === null || round === null
+      ? null
+      : `${view.currentStory.id}:${String(round.number)}`;
 
   async function copyLink(): Promise<void> {
     try {
@@ -315,6 +350,41 @@ function Room({ store }: { readonly store: RoomStore }) {
     void send(store, request("round:reveal", {}));
   }
 
+  function reset(): void {
+    void send(store, request("round:reset", {}));
+  }
+
+  function finalize(estimate: NumericCard): void {
+    void send(store, request("story:finalize", { estimate }));
+  }
+
+  function skip(): void {
+    void send(store, request("story:skip", {}));
+  }
+
+  async function loadDetails(storyId: StoryId): Promise<StoryDetailsView | null> {
+    try {
+      const ack = await request("story:get", { storyId });
+      if (ack.ok) return ack.story;
+      store.announce(errorMessages[ack.error]);
+    } catch {
+      store.announce(texts.genericError);
+    }
+    return null;
+  }
+
+  async function updateStory(storyId: StoryId, input: StoryInput): Promise<ErrorCode | null> {
+    const error = await send(store, request("story:update", { storyId, ...input }));
+    if (error === null) store.announce(texts.story.updated(input.title));
+    return error;
+  }
+
+  function removeStory(story: StoryView): void {
+    void send(store, request("story:remove", { storyId: story.id })).then((error) => {
+      if (error === null) store.announce(texts.story.removed(story.title));
+    });
+  }
+
   async function addStory(input: StoryInput): Promise<ErrorCode | null> {
     const error = await send(store, request("story:add", input));
     if (error === null) store.announce(texts.story.added(input.title));
@@ -336,7 +406,7 @@ function Room({ store }: { readonly store: RoomStore }) {
       <div className={styles.layout}>
         <div className={styles.main}>
           {view.currentStory === null ? (
-            <p>{isFacilitator ? texts.room.firstStoryHint : texts.room.waitingForStory}</p>
+            <p>{noCurrentStoryText(isFacilitator, view.stories.length > 0)}</p>
           ) : (
             <StoryPanel story={view.currentStory} />
           )}
@@ -355,10 +425,39 @@ function Room({ store }: { readonly store: RoomStore }) {
               onRetract={retract}
             />
           )}
-          {isFacilitator && round?.status === "voting" && (
-            <FacilitatorControls votedCount={round.votedCount} onReveal={reveal} />
+          {isFacilitator && round !== null && (
+            <FacilitatorControls
+              round={round}
+              onReveal={reveal}
+              onReset={reset}
+              onFinalize={() => {
+                setFinalizing(roundKey);
+              }}
+              onSkip={skip}
+            />
           )}
+          {isFacilitator &&
+            round?.status === "revealed" &&
+            finalizing !== null &&
+            finalizing === roundKey && (
+              <FinalizeDialog
+                suggestedEstimate={round.result.suggestedEstimate}
+                onFinalize={finalize}
+                onReset={reset}
+                onSkip={skip}
+                onClose={() => {
+                  setFinalizing(null);
+                }}
+              />
+            )}
           {isFacilitator && <StoryForm onSubmit={addStory} />}
+          <StoryQueue
+            stories={view.stories}
+            isFacilitator={isFacilitator}
+            onLoadDetails={loadDetails}
+            onUpdate={updateStory}
+            onRemove={removeStory}
+          />
         </div>
         <aside className={styles.side}>
           <ParticipantList
@@ -370,4 +469,10 @@ function Room({ store }: { readonly store: RoomStore }) {
       </div>
     </>
   );
+}
+
+/** What the room shows with no current story: before the first one, or after the last one. */
+function noCurrentStoryText(isFacilitator: boolean, hasStories: boolean): string {
+  if (hasStories) return isFacilitator ? texts.room.newStoryHint : texts.room.waitingForNewStory;
+  return isFacilitator ? texts.room.firstStoryHint : texts.room.waitingForStory;
 }

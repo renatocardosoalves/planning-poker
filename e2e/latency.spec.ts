@@ -6,7 +6,7 @@
  */
 import { expect, test } from "@playwright/test";
 import { cardLabel, texts } from "../apps/web/src/i18n/pt-BR";
-import { createParticipant, createRoomAs } from "./support/fixtures";
+import { createParticipant, createRoomAs, currentStory } from "./support/fixtures";
 
 const WARM_UP = 5;
 const MEASURED = 50;
@@ -60,7 +60,7 @@ test("a vote appears for the other person with p95 below 300 ms", async ({ brows
   await beto.joinRoom(roomUrl);
   await ana.page.getByLabel(texts.story.titleLabel).fill("Login com e-mail");
   await ana.page.getByRole("button", { name: texts.story.submit }).click();
-  await expect(beto.page.getByText("Login com e-mail", { exact: true })).toBeVisible();
+  await expect(currentStory(beto.page)).toContainText("Login com e-mail");
 
   const anaId = await ana.page
     .getByRole("listitem")

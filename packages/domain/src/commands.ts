@@ -1,4 +1,4 @@
-import { isCard } from "./cards.js";
+import { isCard, isNumericCard } from "./cards.js";
 import type {
   Card,
   NumericCard,
@@ -80,8 +80,18 @@ export function applyCommand(
       return castVote(room, actorId, command.card, now);
     case "vote:retract":
       return retractVote(room, actorId, now);
+    case "story:update":
+      return updateStory(room, command.storyId, command.input, now);
+    case "story:remove":
+      return removeStory(room, command.storyId, now);
     case "round:reveal":
       return reveal(room, now);
+    case "round:reset":
+      return resetRound(room, now);
+    case "story:finalize":
+      return finalizeStory(room, command.estimate, now);
+    case "story:skip":
+      return skipStory(room, now);
     default:
       // The remaining commands' rules arrive with their user stories (tasks.md), test first.
       throw new Error(`Command "${command.type}" is not implemented yet`);
@@ -180,4 +190,92 @@ function reveal(room: Room, now: number): DomainResult {
     now,
     [{ type: "votesRevealed", roundNumber: round.number, consensus: result.consensus }],
   );
+}
+
+/** FR-022: the facilitator starts a fresh round on the current story, from voting or revealed. */
+function resetRound(room: Room, now: number): DomainResult {
+  const { round } = room;
+  if (round === null) return domainError("NO_CURRENT_STORY");
+  const number = round.number + 1;
+  return accepted(
+    {
+      ...room,
+      round: { storyId: round.storyId, number, status: "voting", votes: new Map(), revealed: null },
+    },
+    now,
+    [{ type: "roundReset", roundNumber: number }],
+  );
+}
+
+/**
+ * FR-025: the current story is settled; the first pending story, in registration order, becomes
+ * current with a fresh round. With no pending story left, the room waits for a new one.
+ */
+function settleCurrent(
+  room: Room,
+  settled: Pick<Story, "status" | "finalEstimate">,
+  event: RoomEvent,
+  now: number,
+): DomainResult {
+  const nextId = room.stories.find((s) => s.status === "pending")?.id ?? null;
+  const stories = room.stories.map((story): Story => {
+    if (story.id === room.currentStoryId) return { ...story, ...settled };
+    if (story.id === nextId) return { ...story, status: "current" };
+    return story;
+  });
+  if (nextId === null) {
+    return accepted({ ...room, stories, currentStoryId: null, round: null }, now, [event]);
+  }
+  return accepted({ ...room, stories, currentStoryId: nextId, round: newRound(nextId) }, now, [
+    event,
+    { type: "storyStarted", storyId: nextId },
+  ]);
+}
+
+/** FR-023: the facilitator records a numeric card as the final estimate of a revealed round. */
+function finalizeStory(room: Room, estimate: unknown, now: number): DomainResult {
+  const { round } = room;
+  if (round === null) return domainError("NO_CURRENT_STORY");
+  if (round.status !== "revealed") return domainError("ROUND_NOT_REVEALED");
+  if (!isCard(estimate) || !isNumericCard(estimate)) return domainError("INVALID_ESTIMATE");
+  return settleCurrent(
+    room,
+    { status: "estimated", finalEstimate: estimate },
+    { type: "storyFinalized", storyId: round.storyId, estimate },
+    now,
+  );
+}
+
+/** FR-024: the facilitator skips the current story, which stays without an estimate. */
+function skipStory(room: Room, now: number): DomainResult {
+  const { round } = room;
+  if (round === null) return domainError("NO_CURRENT_STORY");
+  return settleCurrent(
+    room,
+    { status: "skipped", finalEstimate: null },
+    { type: "storySkipped", storyId: round.storyId },
+    now,
+  );
+}
+
+/** FR-009: pending and current stories can be edited, with the same rules as story:add. */
+function updateStory(room: Room, storyId: StoryId, input: StoryInput, now: number): DomainResult {
+  const story = room.stories.find((s) => s.id === storyId);
+  if (story === undefined) return domainError("STORY_NOT_FOUND");
+  if (story.status !== "pending" && story.status !== "current") {
+    return domainError("STORY_NOT_EDITABLE");
+  }
+  const valid = validateStoryInput(input);
+  if (!valid.ok) return domainError(valid.error);
+
+  const stories = room.stories.map((s) => (s.id === storyId ? { ...s, ...valid.value } : s));
+  return accepted({ ...room, stories }, now);
+}
+
+/** FR-009: only pending stories can be removed; the current one can only be skipped. */
+function removeStory(room: Room, storyId: StoryId, now: number): DomainResult {
+  const story = room.stories.find((s) => s.id === storyId);
+  if (story === undefined) return domainError("STORY_NOT_FOUND");
+  if (story.status !== "pending") return domainError("STORY_NOT_EDITABLE");
+  return accepted({ ...room, stories: room.stories.filter((s) => s.id !== storyId) }, now);
 }

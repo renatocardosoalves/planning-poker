@@ -4,3 +4,9 @@
   border-radius: var(--radius);
   background: var(--color-surface);
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

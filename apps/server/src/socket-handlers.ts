@@ -8,6 +8,7 @@ import {
   connect,
   createRoom,
   disconnect,
+  getStoryDetails,
   join,
   MAX_PARTICIPANTS,
   toRoomView,
@@ -15,6 +16,7 @@ import {
   type Command,
   type DomainResult,
   type ErrorCode,
+  type NumericCard,
   type PeekStatus,
   type Room,
   type StoryInput,
@@ -317,6 +319,82 @@ export function registerHandlers(socket: AppSocket, ctx: HandlerContext): void {
         return;
       }
       runCommand({ type: "round:reveal" }, ack);
+    }),
+  );
+
+  /** Commands whose payload is empty: only the object shape is checked. */
+  for (const type of ["round:reset", "story:skip"] as const) {
+    socket.on(
+      type,
+      withAck((payload, ack) => {
+        if (!isPayload(payload)) {
+          fail(ack, "INVALID_PAYLOAD");
+          return;
+        }
+        runCommand({ type }, ack);
+      }),
+    );
+  }
+
+  // FR-023: the facilitator records a numeric card. The value itself is checked by the domain.
+  socket.on(
+    "story:finalize",
+    withAck((payload, ack) => {
+      if (!isPayload(payload) || !("estimate" in payload)) {
+        fail(ack, "INVALID_PAYLOAD");
+        return;
+      }
+      // Unchecked on purpose: the domain refuses anything but a numeric card (INVALID_ESTIMATE).
+      runCommand({ type: "story:finalize", estimate: payload["estimate"] as NumericCard }, ack);
+    }),
+  );
+
+  // FR-009: the facilitator edits a pending or current story.
+  socket.on(
+    "story:update",
+    withAck((payload, ack) => {
+      const input = isPayload(payload) ? readStoryInput(payload) : undefined;
+      const storyId = isPayload(payload) ? payload["storyId"] : undefined;
+      if (input === undefined || typeof storyId !== "string") {
+        fail(ack, "INVALID_PAYLOAD");
+        return;
+      }
+      runCommand({ type: "story:update", storyId, input }, ack);
+    }),
+  );
+
+  // FR-009: the facilitator removes a pending story.
+  socket.on(
+    "story:remove",
+    withAck((payload, ack) => {
+      if (!isPayload(payload) || typeof payload["storyId"] !== "string") {
+        fail(ack, "INVALID_PAYLOAD");
+        return;
+      }
+      runCommand({ type: "story:remove", storyId: payload["storyId"] }, ack);
+    }),
+  );
+
+  // Read-only query: the facilitator fetches a story's details. No state change, no broadcast.
+  socket.on(
+    "story:get",
+    withAck((payload, ack) => {
+      if (!isPayload(payload) || typeof payload["storyId"] !== "string") {
+        fail(ack, "INVALID_PAYLOAD");
+        return;
+      }
+      const { roomId, participantId } = socket.data;
+      const room = roomId === undefined ? undefined : registry.get(roomId);
+      if (room === undefined || participantId === undefined) {
+        fail(ack, "NOT_JOINED");
+        return;
+      }
+      const result = getStoryDetails(room, participantId, payload["storyId"]);
+      if (!result.ok) {
+        fail(ack, result.error);
+        return;
+      }
+      ack({ ok: true, story: result.story });
     }),
   );
 
