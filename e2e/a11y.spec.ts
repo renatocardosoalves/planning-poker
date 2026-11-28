@@ -8,11 +8,11 @@ import type {
   JoinResult,
   ServerToClientEvents,
 } from "@planning-poker/domain";
-import { expect, test } from "@playwright/test";
+import { expect, test, type WebSocketRoute } from "@playwright/test";
 import { io, type Socket } from "socket.io-client";
 import { cardLabel, texts } from "../apps/web/src/i18n/pt-BR";
 import { expectNoA11yViolations } from "./support/axe";
-import { createParticipant, createRoomAs } from "./support/fixtures";
+import { connectionIndicator, createParticipant, createRoomAs } from "./support/fixtures";
 import {
   addStories,
   openFinalizeDialog,
@@ -207,5 +207,70 @@ test.describe("User Story 4 screens", () => {
     await expectNoA11yViolations(visitor.page, "ended room as a visitor");
 
     await Promise.all([room.close(), visitor.close()]);
+  });
+});
+
+test.describe("User Story 5 screens", () => {
+  /** Same timeouts as e2e/reconnect.spec.ts: detection ≤ 15 s, then the 30 s window (R11). */
+  const DETECTION_TIMEOUT_MS = 20_000;
+  const DISCONNECTED_TIMEOUT_MS = 50_000;
+
+  test("connection indicator while reconnecting", async ({ browser }) => {
+    const room = await roomWithStory(browser, ["Ana", "Beto"]);
+    const [, beto] = room.people;
+    if (beto === undefined) throw new Error("missing Beto");
+
+    // Same way to drop the connection as e2e/reconnect.spec.ts.
+    await beto.context.setOffline(true);
+    await expect(connectionIndicator(beto.page)).toHaveText(texts.connection.reconnecting, {
+      timeout: DETECTION_TIMEOUT_MS,
+    });
+    await expectNoA11yViolations(beto.page, "indicator: reconnecting");
+
+    await beto.context.setOffline(false);
+    await room.close();
+  });
+
+  test("connection indicator when disconnected, with the retry button", async ({ browser }) => {
+    test.slow();
+    const room = await roomWithStory(browser, ["Ana", "Beto"]);
+    const [, beto] = room.people;
+    if (beto === undefined) throw new Error("missing Beto");
+
+    await beto.context.setOffline(true);
+    await expect(beto.page.getByRole("button", { name: texts.connection.retryNow })).toBeVisible({
+      timeout: DISCONNECTED_TIMEOUT_MS,
+    });
+    await expect(connectionIndicator(beto.page)).toContainText(texts.connection.disconnected);
+    await expectNoA11yViolations(beto.page, "indicator: disconnected");
+
+    await beto.context.setOffline(false);
+    await room.close();
+  });
+
+  test("expired room message", async ({ page }) => {
+    // A real expiration takes 12 hours without activity. The server's side is covered by
+    // apps/server/test/expiration.test.ts; here the room:expired packet is delivered to the
+    // page through a routed WebSocket that otherwise forwards every frame both ways.
+    let route: WebSocketRoute | undefined;
+    let upgraded = false;
+    await page.routeWebSocket(/\/socket\.io\//, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((message) => {
+        // Engine.IO "5" ends the upgrade from long-polling to this WebSocket.
+        if (message === "5") upgraded = true;
+        server.send(message);
+      });
+      route = ws;
+    });
+    await createRoomAs(page, "Ana");
+    await expect(connectionIndicator(page)).toHaveText(texts.connection.connected);
+    await expect.poll(() => upgraded).toBe(true);
+
+    route?.send('42["room:expired"]');
+
+    await expect(page.getByText(texts.room.expired)).toBeVisible();
+    await expect(page.getByRole("link", { name: texts.room.createNewRoom })).toBeVisible();
+    await expectNoA11yViolations(page, "expired room");
   });
 });

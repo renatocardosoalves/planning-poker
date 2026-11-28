@@ -9,7 +9,8 @@ import {
   type StoryInput,
   type StoryView,
 } from "@planning-poker/domain";
-import { useEffect, useId, useState, type SubmitEvent } from "react";
+import { useEffect, useId, useRef, useState, type SubmitEvent } from "react";
+import { ConnectionIndicator } from "../components/ConnectionIndicator.js";
 import { Deck } from "../components/Deck.js";
 import { FacilitatorControls } from "../components/FacilitatorControls.js";
 import { FinalizeDialog } from "../components/FinalizeDialog.js";
@@ -32,6 +33,7 @@ type Phase =
   | { readonly name: "loading" }
   | { readonly name: "askName"; readonly error: string | null }
   | { readonly name: "notFound" }
+  | { readonly name: "expired" }
   | { readonly name: "full" }
   | { readonly name: "ended" }
   | { readonly name: "joined" };
@@ -47,6 +49,7 @@ async function joinRoom(roomId: string, store: RoomStore, attempt: JoinAttempt):
   if (ack.ok) {
     if (ack.token !== undefined) saveToken(roomId, ack.token);
     store.applyView(ack.view);
+    store.markJoined();
     return { name: "joined" };
   }
   switch (ack.error) {
@@ -57,6 +60,10 @@ async function joinRoom(roomId: string, store: RoomStore, attempt: JoinAttempt):
       return { name: "full" };
     case "SESSION_ENDED":
       return { name: "ended" };
+    case "NAME_TAKEN":
+      // FR-031: back after leaving the list, but the last name is taken. The form retries
+      // with the same token and a new name.
+      return { name: "askName", error: errorMessages.NAME_TAKEN };
     case "NAME_REQUIRED":
       // The saved token is unknown to this room: ask for a name as a new person.
       clearToken(roomId);
@@ -64,6 +71,12 @@ async function joinRoom(roomId: string, store: RoomStore, attempt: JoinAttempt):
     default:
       return { name: "askName", error: errorMessages[ack.error] };
   }
+}
+
+/** A participant rejoins with the token; a read-only visitor of an ended session, with nothing. */
+function rejoinAttempt(roomId: string): JoinAttempt {
+  const token = getToken(roomId);
+  return token === undefined ? {} : { token };
 }
 
 /** Decides the first screen: rejoin with the saved token, or check the room before asking a name. */
@@ -106,6 +119,9 @@ function announce(store: RoomStore, event: RoomEvent, started: { id: StoryId | n
     case "participantLeft":
       store.announce(announcements.participantLeft(event.displayName));
       return;
+    case "facilitatorChanged":
+      store.announce(announcements.facilitatorChanged(event.displayName));
+      return;
     case "votesRevealed":
       // Average and consensus are read from the state already applied, never from the event.
       if (view?.round?.status === "revealed") {
@@ -146,7 +162,43 @@ export function RoomPage({ roomId }: { readonly roomId: string }) {
   const [store] = useState(() => createRoomStore(socket));
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
 
+  /** What to send again on every reconnection; null until the first join succeeds (R5). */
+  const rejoin = useRef<JoinAttempt | null>(null);
+
   useEffect(() => store.listen(), [store]);
+  useEffect(() => store.trackConnection(), [store]);
+
+  useEffect(() => {
+    rejoin.current = phase.name === "joined" ? rejoinAttempt(roomId) : null;
+  }, [phase, roomId]);
+
+  // R5, FR-030: on every (re)connection, join again with the saved token. The server restores
+  // name, role and vote, or answers NAME_TAKEN when the person left the list meanwhile.
+  useEffect(() => {
+    let active = true;
+    const onConnect = (): void => {
+      const attempt = rejoin.current;
+      if (attempt === null) return;
+      void joinRoom(roomId, store, attempt)
+        .then((next) => {
+          if (active) setPhase(next);
+        })
+        .catch(() => undefined);
+    };
+    // FR-040: the room was discarded for inactivity while this page was in it.
+    const onExpired = (): void => {
+      rejoin.current = null;
+      clearToken(roomId);
+      setPhase({ name: "expired" });
+    };
+    socket.on("connect", onConnect);
+    socket.on("room:expired", onExpired);
+    return () => {
+      active = false;
+      socket.off("connect", onConnect);
+      socket.off("room:expired", onExpired);
+    };
+  }, [roomId, store]);
 
   useEffect(() => {
     const started: { id: StoryId | null } = { id: null };
@@ -213,6 +265,8 @@ function RoomContent({
       );
     case "notFound":
       return <Unavailable message={texts.room.notFound} />;
+    case "expired":
+      return <Unavailable message={texts.room.expired} />;
     case "full":
       return <Unavailable message={texts.room.full} />;
     case "ended":
@@ -405,6 +459,7 @@ function Room({ store }: { readonly store: RoomStore }) {
   const header = (
     <header className={styles.header}>
       <h1>{texts.room.title}</h1>
+      <ConnectionIndicator store={store} />
       <div className={styles.share}>
         <button type="button" className="button" onClick={() => void copyLink()}>
           {texts.room.copyLink}

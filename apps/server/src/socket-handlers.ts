@@ -5,7 +5,6 @@
 import {
   applyCommand,
   type Card,
-  connect,
   createRoom,
   disconnect,
   getStoryDetails,
@@ -247,7 +246,6 @@ export function registerHandlers(socket: AppSocket, ctx: HandlerContext): void {
         return;
       }
 
-      // Someone still in the list (connected in another tab or within the grace period).
       const known =
         token === undefined ? undefined : room.participants.find((p) => p.token === token);
       if (known !== undefined && socket.data.participantId === known.id) {
@@ -255,28 +253,14 @@ export function registerHandlers(socket: AppSocket, ctx: HandlerContext): void {
         ack({ ok: true, token: known.token, view: toRoomView(room, known.id) });
         return;
       }
-      if (known !== undefined) {
-        const result = connect(room, known.id, clock.now());
-        if (!result.ok) {
-          fail(ack, result.error);
-          return;
-        }
-        registry.update(result.room);
-        attach(result.room, known.id);
-        ack({ ok: true, token: known.token, view: toRoomView(result.room, known.id) });
-        if (result.room.version !== room.version) broadcast(registry, roomId, result.events);
-        return;
-      }
 
-      if (displayName === undefined) {
-        fail(ack, "NAME_REQUIRED");
-        return;
-      }
-      const participantId = ids.uuid();
-      const newToken = ids.token();
+      // The domain tells apart someone in the list (another tab, or back within the grace
+      // period), a former member (FR-031) and a new person; the new id and token are only used
+      // in the last two cases.
       const result = join(room, {
-        participantId,
-        token: newToken,
+        participantId: ids.uuid(),
+        token: ids.token(),
+        presentedToken: token,
         displayName,
         now: clock.now(),
       });
@@ -285,13 +269,17 @@ export function registerHandlers(socket: AppSocket, ctx: HandlerContext): void {
         return;
       }
       registry.update(result.room);
-      attach(result.room, participantId);
-      ack({ ok: true, token: newToken, view: toRoomView(result.room, participantId) });
-      broadcast(registry, roomId, result.events);
-      logger.info("participant_joined", {
-        roomId,
-        counts: { participants: result.room.participants.length },
-      });
+      attach(result.room, result.participantId);
+      // attach() may have released another identity of this socket: read the latest state.
+      const current = registry.get(roomId) ?? result.room;
+      ack({ ok: true, token: result.token, view: toRoomView(current, result.participantId) });
+      if (result.events.length > 0) broadcast(registry, roomId, result.events);
+      if (known === undefined) {
+        logger.info("participant_joined", {
+          roomId,
+          counts: { participants: result.room.participants.length },
+        });
+      }
     }),
   );
 

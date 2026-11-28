@@ -58,6 +58,7 @@ export function ParticipantList({ participants, viewerId, showVotes }: Props) {
             key={participant.id}
             className={styles.item}
             data-participant-id={participant.id}
+            data-connected={participant.connected}
             data-has-voted={showVotes && participant.hasVoted}
           >
             <span className={styles.name}>

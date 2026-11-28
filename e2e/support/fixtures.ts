@@ -43,3 +43,13 @@ export async function createRoomAs(page: Page, name: string): Promise<string> {
 export function currentStory(page: Page) {
   return page.getByRole("region", { name: texts.story.currentHeading });
 }
+
+/** The connection indicator in the room header (FR-033); its text is the visible state. */
+export function connectionIndicator(page: Page) {
+  return page.locator("[data-connection]");
+}
+
+/** The row of a person in the participant list. */
+export function participantRow(page: Page, name: string) {
+  return page.locator("[data-participant-id]").filter({ hasText: name });
+}
