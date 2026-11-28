@@ -57,7 +57,27 @@ export const texts = {
   deck: {
     legend: "Escolha sua carta",
     hint: "Seu voto fica oculto até a revelação. Você pode trocar de carta.",
+    revealedHint: "Os votos foram revelados. Aguarde a próxima rodada para votar.",
     retract: "Retirar voto",
+  },
+  facilitator: {
+    heading: "Ações do facilitador",
+    reveal: "Revelar votos",
+    revealUnavailable: "Disponível quando houver pelo menos um voto.",
+    votedCount: (count: number) =>
+      count === 1 ? "1 pessoa já votou." : `${String(count)} pessoas já votaram.`,
+  },
+  result: {
+    heading: "Resultado",
+    cardsHeading: "Cartas reveladas",
+    averageLabel: "Média",
+    averageHint: "Só os votos numéricos entram na média; ? e ☕ ficam de fora.",
+    distributionCaption: "Distribuição dos votos",
+    cardColumn: "Carta",
+    votesColumn: "Votos",
+    voteCount: (count: number) => (count === 1 ? "1 voto" : `${String(count)} votos`),
+    consensus: (value: NumericCard) => `Consenso em ${String(value)}`,
+    noConsensus: "Sem consenso",
   },
   connection: {
     connected: "Conectado",

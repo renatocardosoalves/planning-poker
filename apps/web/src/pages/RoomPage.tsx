@@ -7,8 +7,11 @@ import {
 } from "@planning-poker/domain";
 import { useEffect, useId, useState, type SubmitEvent } from "react";
 import { Deck } from "../components/Deck.js";
+import { FacilitatorControls } from "../components/FacilitatorControls.js";
 import { LiveAnnouncer } from "../components/LiveAnnouncer.js";
 import { ParticipantList } from "../components/ParticipantList.js";
+import { RevealedCards } from "../components/RevealedCards.js";
+import { RoundResult } from "../components/RoundResult.js";
 import { StoryForm } from "../components/StoryForm.js";
 import { StoryPanel } from "../components/StoryPanel.js";
 import { announcements, errorMessages, texts } from "../i18n/pt-BR.js";
@@ -87,6 +90,13 @@ function announce(store: RoomStore, event: RoomEvent): void {
       return;
     case "participantLeft":
       store.announce(announcements.participantLeft(event.displayName));
+      return;
+    case "votesRevealed":
+      // Average and consensus are read from the state already applied, never from the event.
+      if (view?.round?.status === "revealed") {
+        const { average, consensus } = view.round.result;
+        store.announce(announcements.votesRevealed(average, consensus));
+      }
       return;
     case "storyStarted":
       if (view?.currentStory?.id === event.storyId) {
@@ -280,7 +290,8 @@ function Room({ store }: { readonly store: RoomStore }) {
 
   const me = view.me;
   const isFacilitator = me?.isFacilitator ?? false;
-  const voting = view.round?.status === "voting";
+  const { round } = view;
+  const voting = round?.status === "voting";
 
   async function copyLink(): Promise<void> {
     try {
@@ -298,6 +309,10 @@ function Room({ store }: { readonly store: RoomStore }) {
 
   function retract(): void {
     void send(store, request("vote:retract", {}));
+  }
+
+  function reveal(): void {
+    void send(store, request("round:reveal", {}));
   }
 
   async function addStory(input: StoryInput): Promise<ErrorCode | null> {
@@ -325,13 +340,23 @@ function Room({ store }: { readonly store: RoomStore }) {
           ) : (
             <StoryPanel story={view.currentStory} />
           )}
-          {view.round !== null && (
+          {round?.status === "revealed" && (
+            <>
+              <RevealedCards roundNumber={round.number} votes={round.votes} />
+              <RoundResult roundNumber={round.number} result={round.result} />
+            </>
+          )}
+          {round !== null && (
             <Deck
               selected={me?.vote ?? null}
               disabled={me === null || !voting}
+              revealed={round.status === "revealed"}
               onVote={vote}
               onRetract={retract}
             />
+          )}
+          {isFacilitator && round?.status === "voting" && (
+            <FacilitatorControls votedCount={round.votedCount} onReveal={reveal} />
           )}
           {isFacilitator && <StoryForm onSubmit={addStory} />}
         </div>
