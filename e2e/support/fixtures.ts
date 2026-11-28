@@ -38,3 +38,8 @@ export async function createRoomAs(page: Page, name: string): Promise<string> {
   await expect(page).toHaveURL(ROOM_URL);
   return page.url();
 }
+
+/** The panel of the story being estimated; titles also appear in the story queue. */
+export function currentStory(page: Page) {
+  return page.getByRole("region", { name: texts.story.currentHeading });
+}

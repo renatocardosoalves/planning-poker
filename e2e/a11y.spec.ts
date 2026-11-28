@@ -13,7 +13,15 @@ import { io, type Socket } from "socket.io-client";
 import { cardLabel, texts } from "../apps/web/src/i18n/pt-BR";
 import { expectNoA11yViolations } from "./support/axe";
 import { createParticipant, createRoomAs } from "./support/fixtures";
-import { reveal, roomWithStory, voteAll, waitForRevealAnimation } from "./support/rooms";
+import {
+  addStories,
+  openFinalizeDialog,
+  reveal,
+  roomWithStory,
+  storyRow,
+  voteAll,
+  waitForRevealAnimation,
+} from "./support/rooms";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -124,4 +132,44 @@ test.describe("User Story 2 screens", () => {
       await room.close();
     });
   }
+});
+
+test.describe("User Story 3 screens", () => {
+  for (const [label, cards] of [
+    ["final-estimate dialog with a suggestion", [5, 8]],
+    ["final-estimate dialog without a suggestion", ["?", "☕"]],
+  ] as const) {
+    test(label, async ({ browser }) => {
+      const room = await roomWithStory(browser, ["Ana", "Beto"]);
+      await voteAll(room, cards);
+      await reveal(room);
+      const [ana] = room.people;
+      if (ana === undefined) throw new Error("missing Ana");
+      await waitForRevealAnimation(ana.page);
+      await openFinalizeDialog(room);
+      await expectNoA11yViolations(ana.page, label);
+      await room.close();
+    });
+  }
+
+  test("story queue with every status, and the edit form", async ({ browser }) => {
+    const room = await roomWithStory(browser, ["Ana", "Beto"], "História 1");
+    const [ana, beto] = room.people;
+    if (ana === undefined || beto === undefined) throw new Error("missing people");
+    await addStories(room, ["História 2", "História 3", "História 4"]);
+    await voteAll(room, [5, 5]);
+    await reveal(room);
+    const dialog = await openFinalizeDialog(room);
+    await dialog.getByRole("button", { name: texts.finalize.submit }).click();
+    await ana.page.getByRole("button", { name: texts.facilitator.skip }).click();
+    await expect(storyRow(beto.page, "História 2")).toContainText(texts.queue.skipped);
+
+    await expectNoA11yViolations(ana.page, "story queue as facilitator");
+    await expectNoA11yViolations(beto.page, "story queue as participant");
+
+    await ana.page.getByRole("button", { name: texts.queue.editLabel("História 4") }).click();
+    await expect(ana.page.getByRole("form", { name: texts.story.editHeading })).toBeVisible();
+    await expectNoA11yViolations(ana.page, "story form in edit mode");
+    await room.close();
+  });
 });
