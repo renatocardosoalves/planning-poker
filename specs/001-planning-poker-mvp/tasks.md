@@ -258,9 +258,9 @@ Identificadores, comentários técnicos e mensagens de commit ficam em inglês. 
 
 ### Implementação web da US4
 
-- [ ] T102 [P] [US4] Implementar o resumo com a lista (título e estimativa ou "sem estimativa"), o total e o botão "Copiar resumo" com `navigator.clipboard.writeText(formatSummaryText(summary))` e o anúncio "Resumo copiado.", em `apps/web/src/components/Summary.tsx` e `apps/web/src/components/Summary.module.css`
-- [ ] T103 [US4] Acrescentar aos controles do facilitador "Encerrar sessão" com `<dialog>` de confirmação ("Encerrar é irreversível: a sala fica somente leitura."), também oferecido no convite sem histórias pendentes, em `apps/web/src/components/FacilitatorControls.tsx` (depende de T093)
-- [ ] T104 [US4] Integrar à sala: botão "Ver resumo parcial" que mostra o `Summary` durante a sessão; com `session === "ended"`, modo somente leitura que mostra só o `Summary` e esconde `Deck`, formulários e controles; com `peek` `ended`, entrar sem pedir nome; anunciar `sessionEnded` como "Sessão encerrada. Veja o resumo.", em `apps/web/src/pages/RoomPage.tsx` (depende de T102, T103)
+- [X] T102 [P] [US4] Implementar o resumo com a lista (título e estimativa ou "sem estimativa"), o total e o botão "Copiar resumo" com `navigator.clipboard.writeText(formatSummaryText(summary))` e o anúncio "Resumo copiado.", em `apps/web/src/components/Summary.tsx` e `apps/web/src/components/Summary.module.css`
+- [X] T103 [US4] Acrescentar aos controles do facilitador "Encerrar sessão" com `<dialog>` de confirmação ("Encerrar é irreversível: a sala fica somente leitura."), também oferecido no convite sem histórias pendentes, em `apps/web/src/components/FacilitatorControls.tsx` (depende de T093)
+- [X] T104 [US4] Integrar à sala: botão "Ver resumo parcial" que mostra o `Summary` durante a sessão; com `session === "ended"`, modo somente leitura que mostra só o `Summary` e esconde `Deck`, formulários e controles; com `peek` `ended`, entrar sem pedir nome; anunciar `sessionEnded` como "Sessão encerrada. Veja o resumo.", em `apps/web/src/pages/RoomPage.tsx` (depende de T102, T103)
 
 ### E2E e acessibilidade da US4
 

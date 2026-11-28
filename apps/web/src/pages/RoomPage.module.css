@@ -45,3 +45,26 @@
 .joinForm {
   max-width: 28rem;
 }
+
+.ended {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 40rem;
+}
+
+.ended h2,
+.ended p {
+  margin: 0;
+}
+
+.summaryToggle {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.summaryToggle > div {
+  width: 100%;
+}
