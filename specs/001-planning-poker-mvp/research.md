@@ -232,6 +232,7 @@ Cada mudança envia um snapshot para cada um dos 30 sockets, cerca de 1,2 MB (an
 
 **Decisão**:
 - **ESLint** (flat config) com `@eslint/js`, `typescript-eslint` (preset `strictTypeChecked`), `eslint-plugin-react-hooks` e `eslint-plugin-jsx-a11y`, mais `eslint-config-prettier` para evitar conflito com o Prettier. Regras extras: proibir `any` explícito sem comentário de justificativa (`@typescript-eslint/no-explicit-any` com exceção via comentário) e proibir `dangerouslySetInnerHTML` (`react/no-danger`, pela regra equivalente do `jsx-a11y` ou por `no-restricted-syntax`).
+- **Versão do ESLint**: fica na v9 enquanto o `eslint-plugin-jsx-a11y` não declarar suporte à v10, cuja instalação falha com conflito de peer dependency. Forçar com `--legacy-peer-deps` foi rejeitado, porque esconderia a incompatibilidade. Reavaliar a cada atualização do plugin.
 - **CI no GitHub Actions** (`.github/workflows/ci.yml`), em `ubuntu-latest` com Node 24 LTS: `npm ci` → `npm run format:check` → `npm run lint` → `npm run typecheck` → `npm test` (Vitest de domínio e servidor) → `npm run build` → `npx playwright install --with-deps chromium` → `npm run test:e2e` (Chromium e Mobile Chrome emulado a 360 px). Os relatórios do Playwright são publicados como artefato quando o job falha.
 
 **Justificativa**: Princípios II e VII. O `jsx-a11y` pega erros de acessibilidade estáticos cedo e complementa o axe nos E2E (Princípio IV).

@@ -116,14 +116,17 @@ specs/001-planning-poker-mvp/
 ```text
 package.json                 # workspaces: packages/*, apps/*; scripts da raiz
 tsconfig.base.json           # opções estritas compartilhadas
-tsconfig.json                # project references (domain, server)
+tsconfig.json                # solução: project references para os tsconfig.build.json de domain e server
 eslint.config.js             # flat config (typescript-eslint, react, react-hooks, jsx-a11y, prettier); react/jsx-no-literals em apps/web
 .prettierrc.json
+.gitattributes               # eol=lf, para o format:check não quebrar com core.autocrlf no Windows
 playwright.config.ts         # projetos chromium e mobile-360; webServer = npm start (env ROOM_CREATE_PER_MINUTE_PER_IP alto)
 .github/workflows/ci.yml     # format:check → lint → typecheck → test → build → e2e
 
 packages/domain/             # regras puras, sem dependências de runtime
-├── package.json
+├── package.json             # exports com a condição "source" (src/) e dist/ para o servidor
+├── tsconfig.json            # typecheck e lint de src/ e test/ (sem emissão)
+├── tsconfig.build.json      # build composite de src/ para dist/ (tsc -b)
 ├── src/
 │   ├── index.ts
 │   ├── protocol.ts          # ← contracts/socket-events.ts
@@ -143,6 +146,8 @@ packages/domain/             # regras puras, sem dependências de runtime
 
 apps/server/
 ├── package.json
+├── tsconfig.json            # typecheck e lint de src/ e test/ (sem emissão), domínio pela condição "source"
+├── tsconfig.build.json      # build composite de src/ para dist/, referenciando o build do domínio
 ├── src/
 │   ├── main.ts              # lê env, monta dependências reais, inicia
 │   ├── app.ts               # createApp({ clock, scheduler, ids, logger, config }) → http + io
@@ -203,6 +208,7 @@ apps/web/
     └── styles/              # tokens.css (cores AA, @font-face da Montserrat) + *.module.css
 
 e2e/
+├── tsconfig.json            # tipos dos E2E e dos configs da raiz (playwright, vitest)
 ├── voting.spec.ts  reveal.spec.ts  flow.spec.ts  summary.spec.ts
 ├── reconnect.spec.ts  a11y.spec.ts  latency.spec.ts
 └── support/                 # fixtures de múltiplos contextos
@@ -257,7 +263,7 @@ e2e/
 | `vitest` | Testes de domínio (TDD) e de integração do servidor, com TS nativo e a mesma configuração do Vite | `node:test`: sem integração com TS e Vite, e com menos recursos de *watch* para TDD. |
 | `@playwright/test` | E2E com múltiplos contextos, `setOffline`, emulação mobile e `reducedMotion` (Princípios II, III e IV) | Cypress: não tem múltiplos contextos de navegador num mesmo teste, que é essencial aqui. |
 | `@axe-core/playwright` | Verificação automatizada de WCAG 2.2 AA exigida pelo Princípio IV | Auditoria manual: não é automatizável na CI. |
-| `eslint`, `@eslint/js`, `typescript-eslint` | Lint automático e regras estritas de TS (Princípio VII) | Só `tsc`: não pega padrões perigosos (promises soltas, `any` implícito em APIs). |
+| `eslint` (v9), `@eslint/js` (v9), `typescript-eslint` | Lint automático e regras estritas de TS (Princípio VII). A v9 fica até o `eslint-plugin-jsx-a11y` aceitar a v10 ([R18](./research.md#r18-qualidade-e-ci)) | Só `tsc`: não pega padrões perigosos (promises soltas, `any` implícito em APIs). |
 | `eslint-plugin-react` | Regra `react/jsx-no-literals` em `apps/web`, que garante que os textos da interface venham de `i18n/pt-BR.ts` (FR-041, Princípio VII) | Revisão manual: não pega texto solto em JSX de forma confiável; regra própria com `no-restricted-syntax`: seletores frágeis para todos os casos de texto em JSX. |
 | `eslint-plugin-react-hooks` | Evita bugs de dependências de hooks, inclusive no `useGSAP` | Revisão manual: pouco confiável. |
 | `eslint-plugin-jsx-a11y` | Pega erros de acessibilidade estáticos antes do E2E (Princípio IV) | Só o axe: detecta mais tarde e não cobre todos os estados. |
