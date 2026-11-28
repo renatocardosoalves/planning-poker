@@ -11,7 +11,8 @@ import type { Config } from "./config.js";
 import type { IdGenerator } from "./ids.js";
 import type { Logger } from "./logger.js";
 import { createCreationLimiter, createTokenBucket } from "./rate-limit.js";
-import { createRoomRegistry, type RoomRegistry } from "./room-registry.js";
+import { broadcast } from "./broadcast.js";
+import { createRoomRegistry, startSweeper, type RoomRegistry } from "./room-registry.js";
 import { registerHandlers } from "./socket-handlers.js";
 import { createStaticHandler } from "./static.js";
 
@@ -90,10 +91,31 @@ export function createApp(deps: AppDependencies): App {
     registerHandlers(socket, { registry, clock, ids, logger, creationLimiter });
   });
 
+  const stopSweeper = startSweeper({
+    registry,
+    clock,
+    scheduler: deps.scheduler,
+    config,
+    broadcast: (roomId, events) => {
+      broadcast(registry, roomId, events);
+    },
+    expire: (socket) => {
+      // The client clears its token and shows "sala expirada" (contract, room:expired).
+      socket.emit("room:expired");
+      socket.disconnect(true);
+    },
+    onExpired: (roomId) => {
+      logger.info("room_expired", { roomId, counts: { rooms: registry.size } });
+    },
+  });
+
   return {
     httpServer,
     io,
     registry,
-    close: () => io.close(),
+    close: () => {
+      stopSweeper();
+      return io.close();
+    },
   };
 }
