@@ -37,6 +37,8 @@ export default defineConfig(
       // `any` is only allowed through an eslint-disable comment that states the justification
       // after `--` (Principle VII).
       "@typescript-eslint/no-explicit-any": "error",
+      // A leading underscore marks a parameter that is intentionally unused.
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
       // Text is always rendered as text; HTML injection is forbidden (R9).
       "no-restricted-syntax": [
         "error",

@@ -1,0 +1,59 @@
+import type { Card, NumericCard, ParticipantId, StoryId, StoryInput } from "./protocol.js";
+import { domainError, type DomainResult, type Room } from "./room.js";
+
+/** Commands sent by a participant (data-model.md, "Comandos do domínio"). */
+export type Command =
+  | { readonly type: "story:add"; readonly storyId: StoryId; readonly input: StoryInput }
+  | { readonly type: "story:update"; readonly storyId: StoryId; readonly input: StoryInput }
+  | { readonly type: "story:remove"; readonly storyId: StoryId }
+  | { readonly type: "vote:cast"; readonly card: Card }
+  | { readonly type: "vote:retract" }
+  | { readonly type: "round:reveal" }
+  | { readonly type: "round:reset" }
+  | { readonly type: "story:finalize"; readonly estimate: NumericCard }
+  | { readonly type: "story:skip" }
+  | { readonly type: "session:end" };
+
+export type CommandType = Command["type"];
+
+/** FR-014: only the facilitator may run these. */
+const FACILITATOR_COMMANDS: ReadonlySet<CommandType> = new Set<CommandType>([
+  "story:add",
+  "story:update",
+  "story:remove",
+  "round:reveal",
+  "round:reset",
+  "story:finalize",
+  "story:skip",
+  "session:end",
+]);
+
+export function isFacilitatorCommand(type: CommandType): boolean {
+  return FACILITATOR_COMMANDS.has(type);
+}
+
+/** Every accepted command goes through here: a visible change bumps the version (R6). */
+export function commit(room: Room, now: number): Room {
+  return { ...room, version: room.version + 1, lastActivityAt: now };
+}
+
+/**
+ * Applies a participant's command. Guards run first, in this order:
+ * 1. an ended session rejects every write command (FR-028a);
+ * 2. facilitator commands require the actor to be the facilitator; a vacant role rejects
+ *    everyone (FR-014, FR-032a).
+ * A rejected command returns the error and leaves the room untouched.
+ */
+export function applyCommand(
+  room: Room,
+  actorId: ParticipantId,
+  command: Command,
+  _now: number,
+): DomainResult {
+  if (room.session === "ended") return domainError("SESSION_ENDED");
+  if (isFacilitatorCommand(command.type) && room.facilitatorId !== actorId) {
+    return domainError("NOT_FACILITATOR");
+  }
+  // Each command's rules arrive with its user story (tasks.md, phases 3–6), test first.
+  throw new Error(`Command "${command.type}" is not implemented yet`);
+}
