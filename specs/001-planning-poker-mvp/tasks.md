@@ -264,8 +264,8 @@ Identificadores, comentários técnicos e mensagens de commit ficam em inglês. 
 
 ### E2E e acessibilidade da US4
 
-- [ ] T105 [P] [US4] Escrever o E2E do resumo com `context.grantPermissions(["clipboard-read", "clipboard-write"])`: estimar duas histórias em 5; ver o resumo parcial; encerrar com confirmação, e todos os contextos mostram o resumo com total 10 e nenhuma ação de voto ou de facilitador; "Copiar resumo" coloca na área de transferência o texto de `formatSummaryText`; um contexto novo abre o link e vê o resumo sem pedir nome, em `e2e/summary.spec.ts`
-- [ ] T106 [US4] Acrescentar às verificações axe o resumo parcial, o diálogo de confirmação de encerramento e a sala encerrada vista por um visitante, nos projetos `chromium` e `mobile-360`, em `e2e/a11y.spec.ts` (depende de T095)
+- [X] T105 [P] [US4] Escrever o E2E do resumo com `context.grantPermissions(["clipboard-read", "clipboard-write"])`: estimar duas histórias em 5; ver o resumo parcial; encerrar com confirmação, e todos os contextos mostram o resumo com total 10 e nenhuma ação de voto ou de facilitador; "Copiar resumo" coloca na área de transferência o texto de `formatSummaryText`; um contexto novo abre o link e vê o resumo sem pedir nome, em `e2e/summary.spec.ts`
+- [X] T106 [US4] Acrescentar às verificações axe o resumo parcial, o diálogo de confirmação de encerramento e a sala encerrada vista por um visitante, nos projetos `chromium` e `mobile-360`, em `e2e/a11y.spec.ts` (depende de T095)
 
 **Checkpoint**: a jornada da cerimônia está completa de ponta a ponta.
 
