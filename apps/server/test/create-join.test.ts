@@ -180,6 +180,25 @@ describe("room:join (FR-003, FR-004, FR-007, FR-031)", () => {
     ).toEqual({ ok: false, error: "ROOM_FULL" });
   });
 
+  it("does not count a second connection when the same socket joins again with its token", async () => {
+    await start();
+    const ana = await roomWith(1);
+    const beto = await joinAs(server.url, ana.roomId, "Beto");
+    clients.push(beto.client);
+
+    const again = await emitAck(beto.client, "room:join", {
+      roomId: ana.roomId,
+      token: beto.token,
+    });
+    expect(again.ok).toBe(true);
+
+    const anaSeesBetoLeave = waitForState(ana.client, (view) =>
+      view.participants.some((p) => p.id === beto.participantId && !p.connected),
+    );
+    beto.client.close();
+    await anaSeesBetoLeave;
+  });
+
   it("restores the same person when a new socket joins with their token", async () => {
     await start();
     const ana = await roomWith(1);

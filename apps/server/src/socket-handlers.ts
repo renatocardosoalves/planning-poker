@@ -225,6 +225,11 @@ export function registerHandlers(socket: AppSocket, ctx: HandlerContext): void {
       // Someone still in the list (connected in another tab or within the grace period).
       const known =
         token === undefined ? undefined : room.participants.find((p) => p.token === token);
+      if (known !== undefined && socket.data.participantId === known.id) {
+        // This socket already is this person (e.g. the creator's page joining after create).
+        ack({ ok: true, token: known.token, view: toRoomView(room, known.id) });
+        return;
+      }
       if (known !== undefined) {
         const result = connect(room, known.id, clock.now());
         if (!result.ok) {
