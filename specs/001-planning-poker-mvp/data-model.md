@@ -172,7 +172,9 @@ O resumo não é armazenado; ele é calculado a partir de `stories` em cada vis�
 
 ## Comandos do domínio
 
-`applyCommand(room, actorId, command, now)` recebe o ator, identificado pelo `participantId`. Todo comando aceito passa por `commit(room, now)`, que incrementa `version` e grava `lastActivityAt = now`; um comando recusado não altera a sala. Ele devolve `{ room, events }` ou um `DomainError`.
+`applyCommand(room, actorId, command, now)` recebe o ator, identificado pelo `participantId`. Todo comando aceito passa por `commit(room, now)`, que incrementa `version` e grava `lastActivityAt = now`; um comando recusado não altera a sala. Ele devolve `{ ok: true, room, events }` ou um `DomainError` (`{ ok: false, error }`), com o mesmo discriminante `ok` dos acks do protocolo.
+
+O tipo `Command` cobre só os 10 comandos de participante da tabela abaixo (de `story:add` a `session:end`). A fábrica `createRoom` (em `room.ts`) e as funções de presença `join`, `connect` e `disconnect` (em `presence.ts`) ficam fora do `applyCommand`: elas criam ou mudam a presença de alguém, e não executam uma ação de um participante que já está na sala.
 
 | Comando | Quem pode | Pré-condições principais | Erros |
 |---|---|---|---|

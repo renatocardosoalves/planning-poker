@@ -232,6 +232,7 @@ Cada mudança envia um snapshot para cada um dos 30 sockets, cerca de 1,2 MB (an
 
 **Decisão**:
 - **ESLint** (flat config) com `@eslint/js`, `typescript-eslint` (preset `strictTypeChecked`), `eslint-plugin-react-hooks` e `eslint-plugin-jsx-a11y`, mais `eslint-config-prettier` para evitar conflito com o Prettier. Regras extras: proibir `any` explícito sem comentário de justificativa (`@typescript-eslint/no-explicit-any` com exceção via comentário) e proibir `dangerouslySetInnerHTML` (`react/no-danger`, pela regra equivalente do `jsx-a11y` ou por `no-restricted-syntax`).
+- **Versão do ESLint**: fica na v9 enquanto o `eslint-plugin-jsx-a11y` não declarar suporte à v10, cuja instalação falha com conflito de peer dependency. Forçar com `--legacy-peer-deps` foi rejeitado, porque esconderia a incompatibilidade. Reavaliar a cada atualização do plugin.
 - **CI no GitHub Actions** (`.github/workflows/ci.yml`), em `ubuntu-latest` com Node 24 LTS: `npm ci` → `npm run format:check` → `npm run lint` → `npm run typecheck` → `npm test` (Vitest de domínio e servidor) → `npm run build` → `npx playwright install --with-deps chromium` → `npm run test:e2e` (Chromium e Mobile Chrome emulado a 360 px). Os relatórios do Playwright são publicados como artefato quando o job falha.
 
 **Justificativa**: Princípios II e VII. O `jsx-a11y` pega erros de acessibilidade estáticos cedo e complementa o axe nos E2E (Princípio IV).
@@ -246,6 +247,24 @@ Cada mudança envia um snapshot para cada um dos 30 sockets, cerca de 1,2 MB (an
 - Área de toque mínima de 44×44 px, e grade de cartas com 5 colunas abaixo de 480 px.
 
 **Justificativa**: componentes nativos dão comportamento de teclado e de leitor de tela corretos, sem ARIA customizado (Princípio IV, FR-035 e FR-036).
+
+## R20. Tipografia: Montserrat hospedada localmente
+
+**Decisão**: a fonte da interface é a Montserrat, servida pela própria aplicação a partir de `apps/web/public/fonts/`:
+- fonte variável, com pesos de 300 a 700 no estilo normal e de 300 a 500 no itálico;
+- só os subconjuntos `latin` e `latin-ext`, nos arquivos WOFF2 oficiais do Google Fonts (v31), com a licença SIL OFL 1.1 em `apps/web/public/fonts/OFL.txt`;
+- declarada em `apps/web/src/styles/tokens.css` com `font-display: swap` e `unicode-range`, e com `system-ui, sans-serif` como reserva.
+
+**Justificativa**:
+- A Montserrat é o padrão tipográfico do time para todos os projetos.
+- Servida da mesma origem, ela não exige mudar a CSP (`default-src 'self'`, [R14](#r14-servir-o-front-e-endurecimento-do-servidor-http)) e não envia o IP dos visitantes a terceiros (Princípio VI, LGPD).
+- **Custo**: os quatro arquivos somam ~220 KB no repositório, mas o navegador baixa só o que a página usa. O `unicode-range` faz o português, cujos acentos estão no subconjunto `latin`, carregar só esse arquivo: ~37 KB, ou ~76 KB quando há itálico. O `latin-ext` só é baixado se aparecerem caracteres fora do Latin-1, como em alguns nomes de pessoas.
+- O `font-display: swap` mostra o texto na hora com a fonte de reserva, então a fonte nunca atrasa a exibição do estado.
+
+**Alternativas consideradas**:
+- Google Fonts por CDN (`fonts.googleapis.com`): exigiria abrir a CSP para dois domínios externos, e cada visitante enviaria o próprio IP ao Google. Rejeitada (Princípio VI).
+- Pacote `@fontsource/montserrat`: uma dependência npm só para entregar quatro arquivos estáticos, além de atualizações a acompanhar. Rejeitada (Princípio I).
+- Só a fonte do sistema: zero bytes, mas contraria o padrão tipográfico do time. Rejeitada.
 
 ---
 

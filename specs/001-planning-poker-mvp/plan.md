@@ -1,6 +1,8 @@
 # Plano de Implementação: Planning Poker em Tempo Real (MVP)
 
 > **Revisão (2026-11-28)**: as mudanças posteriores à aprovação foram revisadas e reaprovadas pelo time: na spec, o FR-009 (editar pendentes ou a atual, remover só pendentes) e as Premissas (inatividade de 12 h); no plano, a dependência de desenvolvimento `eslint-plugin-react`.
+>
+> **Revisão pendente (2026-11-28)**: a tipografia com a Montserrat hospedada localmente ([research R20](./research.md#r20-tipografia-montserrat-hospedada-localmente)) foi adotada durante a Fase 2 e entra no plano agora. Ela é aprovada pela revisão do PR que traz esta mudança.
 
 **Branch**: `001-planning-poker-mvp` | **Data**: 2026-11-28 | **Spec**: [spec.md](./spec.md)
 
@@ -63,7 +65,7 @@ Os detalhes e as alternativas descartadas estão em [research.md](./research.md)
 - 14 eventos cliente → servidor (13 comandos e a consulta `story:get`) e 3 servidor → cliente ([contracts](./contracts/socket-events.md)).
 - Snapshot enxuto: a lista de histórias vai sem descrição e link, que seguem só em `currentStory`. O pior caso fica em ~40 KB por snapshot ([research R2 e R15](./research.md#r15-limites-e-proteção-contra-abuso)).
 
-Não restou nenhum ponto marcado como NEEDS CLARIFICATION: os pontos em aberto foram resolvidos em [research.md](./research.md) (R1–R19).
+Não restou nenhum ponto marcado como NEEDS CLARIFICATION: os pontos em aberto foram resolvidos em [research.md](./research.md) (R1–R20).
 
 ## Verificação da Constituição
 
@@ -114,14 +116,17 @@ specs/001-planning-poker-mvp/
 ```text
 package.json                 # workspaces: packages/*, apps/*; scripts da raiz
 tsconfig.base.json           # opções estritas compartilhadas
-tsconfig.json                # project references (domain, server)
+tsconfig.json                # solução: project references para os tsconfig.build.json de domain e server
 eslint.config.js             # flat config (typescript-eslint, react, react-hooks, jsx-a11y, prettier); react/jsx-no-literals em apps/web
 .prettierrc.json
+.gitattributes               # eol=lf, para o format:check não quebrar com core.autocrlf no Windows
 playwright.config.ts         # projetos chromium e mobile-360; webServer = npm start (env ROOM_CREATE_PER_MINUTE_PER_IP alto)
 .github/workflows/ci.yml     # format:check → lint → typecheck → test → build → e2e
 
 packages/domain/             # regras puras, sem dependências de runtime
-├── package.json
+├── package.json             # exports com a condição "source" (src/) e dist/ para o servidor
+├── tsconfig.json            # typecheck e lint de src/ e test/ (sem emissão)
+├── tsconfig.build.json      # build composite de src/ para dist/ (tsc -b)
 ├── src/
 │   ├── index.ts
 │   ├── protocol.ts          # ← contracts/socket-events.ts
@@ -141,6 +146,8 @@ packages/domain/             # regras puras, sem dependências de runtime
 
 apps/server/
 ├── package.json
+├── tsconfig.json            # typecheck e lint de src/ e test/ (sem emissão), domínio pela condição "source"
+├── tsconfig.build.json      # build composite de src/ para dist/, referenciando o build do domínio
 ├── src/
 │   ├── main.ts              # lê env, monta dependências reais, inicia
 │   ├── app.ts               # createApp({ clock, scheduler, ids, logger, config }) → http + io
@@ -172,6 +179,7 @@ apps/server/
 apps/web/
 ├── package.json
 ├── index.html
+├── public/fonts/            # Montserrat WOFF2 (latin, latin-ext) + OFL.txt (R20)
 ├── vite.config.ts           # proxy /socket.io → :3000 (ws)
 └── src/
     ├── main.tsx
@@ -197,9 +205,10 @@ apps/web/
     │   └── LiveAnnouncer.tsx# role="status"
     ├── animation/
     │   └── motion.ts        # helpers gsap.matchMedia (reduced motion)
-    └── styles/              # tokens.css (cores AA) + *.module.css
+    └── styles/              # tokens.css (cores AA, @font-face da Montserrat) + *.module.css
 
 e2e/
+├── tsconfig.json            # tipos dos E2E e dos configs da raiz (playwright, vitest)
 ├── voting.spec.ts  reveal.spec.ts  flow.spec.ts  summary.spec.ts
 ├── reconnect.spec.ts  a11y.spec.ts  latency.spec.ts
 └── support/                 # fixtures de múltiplos contextos
@@ -239,6 +248,7 @@ e2e/
 | `react`, `react-dom` | web | Interface declarativa com estado reativo, pedida pelo time | JS puro: o volume de atualizações em tempo real e de componentes acessíveis tornaria o código maior e mais frágil. |
 | `gsap` | web | Exigido pelo Princípio V para animações de feedback | CSS ou Web Animations: vetado pela constituição para animações de feedback. |
 | `@gsap/react` | web | `useGSAP` faz o *cleanup* automático do contexto e do `matchMedia` ao desmontar (Princípio V) | `useLayoutEffect` + `gsap.context()` à mão: reimplementa o hook oficial, com risco de vazar timelines. |
+| Montserrat (arquivos WOFF2, SIL OFL 1.1) | web (`public/fonts/`) | Padrão tipográfico do time, servido da mesma origem, sem pacote npm ([R20](./research.md#r20-tipografia-montserrat-hospedada-localmente)) | Google Fonts por CDN: abriria a CSP a terceiros e enviaria o IP dos visitantes ao Google (Princípio VI). `@fontsource/montserrat`: pacote npm só para quatro arquivos estáticos. |
 
 **Dependências avaliadas e não adotadas**: `nanoid` (o `node:crypto` basta, R4), `zod` (validação à mão, R9), `express` (R14), `react-router` e libs de estado (R13), `pino` (R16), `concurrently` (dois terminais em desenvolvimento), `@testing-library/react` + `jsdom` (a UI é coberta por E2E, e as regras ficam no domínio).
 
@@ -253,7 +263,7 @@ e2e/
 | `vitest` | Testes de domínio (TDD) e de integração do servidor, com TS nativo e a mesma configuração do Vite | `node:test`: sem integração com TS e Vite, e com menos recursos de *watch* para TDD. |
 | `@playwright/test` | E2E com múltiplos contextos, `setOffline`, emulação mobile e `reducedMotion` (Princípios II, III e IV) | Cypress: não tem múltiplos contextos de navegador num mesmo teste, que é essencial aqui. |
 | `@axe-core/playwright` | Verificação automatizada de WCAG 2.2 AA exigida pelo Princípio IV | Auditoria manual: não é automatizável na CI. |
-| `eslint`, `@eslint/js`, `typescript-eslint` | Lint automático e regras estritas de TS (Princípio VII) | Só `tsc`: não pega padrões perigosos (promises soltas, `any` implícito em APIs). |
+| `eslint` (v9), `@eslint/js` (v9), `typescript-eslint` | Lint automático e regras estritas de TS (Princípio VII). A v9 fica até o `eslint-plugin-jsx-a11y` aceitar a v10 ([R18](./research.md#r18-qualidade-e-ci)) | Só `tsc`: não pega padrões perigosos (promises soltas, `any` implícito em APIs). |
 | `eslint-plugin-react` | Regra `react/jsx-no-literals` em `apps/web`, que garante que os textos da interface venham de `i18n/pt-BR.ts` (FR-041, Princípio VII) | Revisão manual: não pega texto solto em JSX de forma confiável; regra própria com `no-restricted-syntax`: seletores frágeis para todos os casos de texto em JSX. |
 | `eslint-plugin-react-hooks` | Evita bugs de dependências de hooks, inclusive no `useGSAP` | Revisão manual: pouco confiável. |
 | `eslint-plugin-jsx-a11y` | Pega erros de acessibilidade estáticos antes do E2E (Princípio IV) | Só o axe: detecta mais tarde e não cobre todos os estados. |
