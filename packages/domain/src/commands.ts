@@ -1,5 +1,21 @@
-import type { Card, NumericCard, ParticipantId, StoryId, StoryInput } from "./protocol.js";
-import { domainError, type DomainResult, type Room } from "./room.js";
+import { isCard } from "./cards.js";
+import type {
+  Card,
+  NumericCard,
+  ParticipantId,
+  RoomEvent,
+  StoryId,
+  StoryInput,
+} from "./protocol.js";
+import {
+  domainError,
+  MAX_STORIES,
+  type DomainResult,
+  type Round,
+  type Room,
+  type Story,
+} from "./room.js";
+import { validateStoryInput } from "./validation.js";
 
 /** Commands sent by a participant (data-model.md, "Comandos do domínio"). */
 export type Command =
@@ -48,12 +64,83 @@ export function applyCommand(
   room: Room,
   actorId: ParticipantId,
   command: Command,
-  _now: number,
+  now: number,
 ): DomainResult {
   if (room.session === "ended") return domainError("SESSION_ENDED");
   if (isFacilitatorCommand(command.type) && room.facilitatorId !== actorId) {
     return domainError("NOT_FACILITATOR");
   }
-  // Each command's rules arrive with its user story (tasks.md, phases 3–6), test first.
-  throw new Error(`Command "${command.type}" is not implemented yet`);
+
+  switch (command.type) {
+    case "story:add":
+      return addStory(room, command.storyId, command.input, now);
+    case "vote:cast":
+      return castVote(room, actorId, command.card, now);
+    case "vote:retract":
+      return retractVote(room, actorId, now);
+    default:
+      // The remaining commands' rules arrive with their user stories (tasks.md), test first.
+      throw new Error(`Command "${command.type}" is not implemented yet`);
+  }
+}
+
+/** An accepted command: the new room goes through commit() (version and activity). */
+function accepted(room: Room, now: number, events: readonly RoomEvent[] = []): DomainResult {
+  return { ok: true, room: commit(room, now), events };
+}
+
+function newRound(storyId: StoryId): Round {
+  return { storyId, number: 1, status: "voting", votes: new Map(), revealed: null };
+}
+
+/**
+ * FR-008, FR-009, FR-010: the facilitator registers a story. With no current story, it becomes
+ * the current one at once, with a fresh voting round (User Story 1, scenario 3).
+ */
+function addStory(room: Room, storyId: StoryId, input: StoryInput, now: number): DomainResult {
+  if (room.stories.length >= MAX_STORIES) return domainError("STORY_LIMIT");
+  const valid = validateStoryInput(input);
+  if (!valid.ok) return domainError(valid.error);
+
+  const becomesCurrent = room.currentStoryId === null;
+  const story: Story = {
+    id: storyId,
+    ...valid.value,
+    status: becomesCurrent ? "current" : "pending",
+    finalEstimate: null,
+  };
+  const next: Room = { ...room, stories: [...room.stories, story] };
+  if (!becomesCurrent) return accepted(next, now);
+  return accepted({ ...next, currentStoryId: storyId, round: newRound(storyId) }, now, [
+    { type: "storyStarted", storyId },
+  ]);
+}
+
+function isInList(room: Room, participantId: ParticipantId): boolean {
+  return room.participants.some((p) => p.id === participantId);
+}
+
+/**
+ * FR-012: anyone in the list, the facilitator included (FR-006), picks or changes a card.
+ * No event carries the card: other people only learn that a vote exists (FR-013).
+ */
+function castVote(room: Room, actorId: ParticipantId, card: Card, now: number): DomainResult {
+  if (!isInList(room, actorId)) return domainError("NOT_JOINED");
+  const { round } = room;
+  if (round === null) return domainError("NO_CURRENT_STORY");
+  if (!isCard(card)) return domainError("INVALID_CARD");
+
+  const votes = new Map(round.votes).set(actorId, card);
+  return accepted({ ...room, round: { ...round, votes } }, now);
+}
+
+/** FR-012: the participant withdraws their vote. */
+function retractVote(room: Room, actorId: ParticipantId, now: number): DomainResult {
+  if (!isInList(room, actorId)) return domainError("NOT_JOINED");
+  const { round } = room;
+  if (round === null) return domainError("NO_CURRENT_STORY");
+
+  const votes = new Map(round.votes);
+  votes.delete(actorId);
+  return accepted({ ...room, round: { ...round, votes } }, now);
 }

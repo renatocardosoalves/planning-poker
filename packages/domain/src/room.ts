@@ -105,6 +105,11 @@ export interface Room {
   readonly version: number;
 }
 
+/** FR-007: at most 30 people in the list. */
+export const MAX_PARTICIPANTS = 30;
+/** R15: at most 50 stories per room. */
+export const MAX_STORIES = 50;
+
 export interface DomainError {
   readonly ok: false;
   readonly error: ErrorCode;
