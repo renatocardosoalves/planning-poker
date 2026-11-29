@@ -135,6 +135,18 @@ O teste do servidor tem dois cenários:
 3. Links de sala inválidos ou inexistentes mostram "sala não existe ou expirou", com a opção de criar outra.
 4. Cadastrar uma história com o link `javascript:alert(1)` é recusado com mensagem clara.
 
+## Registro da validação manual
+
+**Validação de 2026-11-29 (T135)**, feita num celular real. O modelo e o navegador não foram registrados.
+
+| Item | Resultado |
+|---|---|
+| Cenários V1–V8 | Os oito passaram. |
+| **SC-001**: criar a sala e copiar o link, a partir da página inicial (meta: < 30 s) | cerca de 20 s ✅ |
+| **SC-002**: entrar pelo link informando só o nome (meta: < 15 s) | cerca de 10 s ✅ |
+
+Os tempos são aproximados: foram estimados por quem fez o teste, não medidos com cronômetro.
+
 ## Checklist rápido antes de abrir PR
 
 - [ ] `npm run format:check && npm run lint && npm run typecheck` passam.
