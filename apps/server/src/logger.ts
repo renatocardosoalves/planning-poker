@@ -38,12 +38,13 @@ export function createLogger(options: {
     });
 
   function log(level: LogLevel, event: string, fields: LogFields = {}): void {
-    const entry: Record<string, string | number> = {
+    // Every line has the same four fields; server-level events have no room (R16).
+    const entry: Record<string, string | number | null> = {
       ts: new Date(options.clock.now()).toISOString(),
       level,
       event,
+      roomRef: fields.roomId === undefined ? null : roomRef(fields.roomId),
     };
-    if (fields.roomId !== undefined) entry["roomRef"] = roomRef(fields.roomId);
     for (const [key, value] of Object.entries(fields.counts ?? {})) {
       // Counts never overwrite the fixed fields.
       if (!(key in entry) && Number.isFinite(value)) entry[key] = value;

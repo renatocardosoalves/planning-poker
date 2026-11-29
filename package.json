@@ -18,8 +18,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -b && tsc -p packages/domain && tsc -p apps/server && tsc -p apps/web && tsc -p e2e",
-    "test": "vitest run --passWithNoTests",
-    "test:e2e": "playwright test --pass-with-no-tests"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
