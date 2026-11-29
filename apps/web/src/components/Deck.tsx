@@ -1,5 +1,5 @@
 import { DECK, type Card } from "@planning-poker/domain";
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { cardLabel, texts } from "../i18n/pt-BR.js";
 import styles from "./Deck.module.css";
 
@@ -19,12 +19,34 @@ interface Props {
  */
 export function Deck({ selected, disabled, revealed, onVote, onRetract }: Props) {
   const id = useId();
+  const hintRef = useRef<HTMLParagraphElement>(null);
+  /** Whether the keyboard focus is somewhere in the deck (cards or the retract button). */
+  const hasFocus = useRef(false);
+  const canRetract = !disabled && selected !== null;
+
+  // FR-035: the reveal disables the cards, and a disabled card drops the focus to the page.
+  // The focus goes to the hint instead, which says why the cards are no longer available.
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    // Browsers move the focus off a control that turns disabled either now or a bit later.
+    const lost = active === null || active === document.body || active.matches(":disabled");
+    if (disabled && lost && hasFocus.current) hintRef.current?.focus();
+  }, [disabled]);
 
   return (
-    <div className={styles.deck}>
+    <div
+      className={styles.deck}
+      onFocus={() => {
+        hasFocus.current = true;
+      }}
+      onBlur={(event) => {
+        // A null relatedTarget is a disabled card losing the focus (or the window's blur).
+        if (event.relatedTarget !== null) hasFocus.current = false;
+      }}
+    >
       <fieldset className={styles.fieldset} disabled={disabled} aria-describedby={`${id}-hint`}>
         <legend className={styles.legend}>{texts.deck.legend}</legend>
-        <p id={`${id}-hint`} className="hint">
+        <p id={`${id}-hint`} ref={hintRef} className="hint" tabIndex={-1}>
           {revealed ? texts.deck.revealedHint : texts.deck.hint}
         </p>
         <div className={styles.cards}>
@@ -52,11 +74,14 @@ export function Deck({ selected, disabled, revealed, onVote, onRetract }: Props)
           })}
         </div>
       </fieldset>
+      {/* aria-disabled, not disabled: retracting must not take the focus away (FR-035). */}
       <button
         type="button"
         className="button"
-        onClick={onRetract}
-        disabled={disabled || selected === null}
+        aria-disabled={!canRetract}
+        onClick={() => {
+          if (canRetract) onRetract();
+        }}
       >
         {texts.deck.retract}
       </button>

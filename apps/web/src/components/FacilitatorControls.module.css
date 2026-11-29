@@ -12,12 +12,6 @@
   margin: 0;
 }
 
-/* aria-disabled keeps the button focusable, so it is styled here instead of with :disabled. */
-.controls [aria-disabled="true"] {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
