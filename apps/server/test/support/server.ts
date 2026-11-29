@@ -18,8 +18,14 @@ export interface TestServer {
   close(): Promise<void>;
 }
 
-/** Starts the real app on an ephemeral port, with a ManualClock and real IDs. */
-export async function startTestServer(overrides: Partial<Config> = {}): Promise<TestServer> {
+/**
+ * Starts the real app on an ephemeral port, with a ManualClock and real IDs. `staticDir` points
+ * to a built front end; by default there is none and every page answers 404.
+ */
+export async function startTestServer(
+  overrides: Partial<Config> = {},
+  options: { readonly staticDir?: string } = {},
+): Promise<TestServer> {
   const clock = new ManualClock();
   const logs: string[] = [];
   const app = createApp({
@@ -28,7 +34,7 @@ export async function startTestServer(overrides: Partial<Config> = {}): Promise<
     ids: cryptoIds,
     logger: createLogger({ clock, write: (line) => logs.push(line) }),
     config: { ...DEFAULT_CONFIG, ...overrides, port: 0 },
-    staticDir: "missing-in-tests",
+    staticDir: options.staticDir ?? "missing-in-tests",
   });
   await new Promise<void>((resolve) => {
     app.httpServer.listen(0, "127.0.0.1", resolve);
